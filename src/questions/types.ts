@@ -34,7 +34,11 @@ export interface Question {
   isRetry?: boolean;
   /** Topic group (skill ladder) this question was picked for. */
   group?: string;
+  /** A shape to show (and trace in teacher help): count its sides or corners. */
+  shape?: { id: ShapeId; count: 'sides' | 'corners' };
 }
+
+export type ShapeId = 'tri' | 'sq' | 'rect' | 'pent' | 'hex' | 'oct' | 'circle';
 
 /** A hand-written question before it gets an id/subject attached. */
 export interface BankItem {

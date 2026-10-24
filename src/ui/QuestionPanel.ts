@@ -9,6 +9,8 @@ import { fmtNum, getLang, speechLang, tr } from '../i18n';
 import { C, H, W, button, panel, txt } from './widgets';
 import { PaperPanel } from './paperPanel';
 import { showWrongExplanation } from './explainPanel';
+import { drawShape, traceShape } from './shapePicture';
+import { boxesFit, CountingBoxes } from './countBoxes';
 
 const debugHook: { q?: Question; choicePos: { x: number; y: number }[] } = { choicePos: [] };
 (window as unknown as { __ld: typeof debugHook }).__ld = debugHook;
@@ -92,7 +94,7 @@ export class QuestionPanel {
   private typed = '';
   private display?: Phaser.GameObjects.Text;
   private answered = false;
-  private paper?: PaperPanel;
+  private paper?: PaperPanel | CountingBoxes;
 
   constructor(
     private scene: Phaser.Scene,
@@ -137,6 +139,11 @@ export class QuestionPanel {
       lineSpacing: 6,
     });
     root.add(prompt);
+    // Shape questions show the shape (traced in the teacher's help).
+    if (q.shape) {
+      const cy = isNumber ? Math.max(prompt.y + prompt.height + 70, 210) : 0;
+      if (isNumber && cy < 260) drawShape(scene, root, q.shape.id, 280, cy, 58);
+    }
 
     // Read-aloud and teacher help: right column for choices, under the question for the number pad.
     if (isNumber) {
@@ -217,9 +224,10 @@ export class QuestionPanel {
     t.add(teacher);
     scene.tweens.add({ targets: teacher, y: 142, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     t.add(txt(scene, 220, 96, tr('Teacher says:'), 26, '#d7b8ff'));
-    t.add(
-      txt(scene, 220, 140, help, 21, '#ffffff', { wordWrap: { width: W - 340, useAdvancedWrap: true }, lineSpacing: 6 }),
-    );
+    const helpText = txt(scene, 220, 140, help, 21, '#ffffff', { wordWrap: { width: W - 340, useAdvancedWrap: true }, lineSpacing: 6 });
+    t.add(helpText);
+    // Shapes: trace them right here, one side (or corner) at a time.
+    if (q.shape) traceShape(scene, t, q.shape.id, q.shape.count, W / 2 + 40, Math.max(helpText.y + helpText.height + 90, 290), 68);
     t.add(button(scene, W / 2 - 110, H - 112, 170, 54, tr('Read it to me'), () => speak(help), { size: 18, color: 0x2e5a7a }));
     t.add(button(scene, W / 2 + 110, H - 112, 200, 54, tr('Got it! Let me try'), () => t.destroy(), { size: 18, color: 0x2f9a4a }));
     this.root.once('destroy', () => t.destroy());
@@ -233,12 +241,16 @@ export class QuestionPanel {
     this.display = txt(scene, 280, 415, '?', 40, '#ffffff').setOrigin(0.5);
     root.add(this.display);
     // Scrap paper for working it out in columns.
-    root.add(button(scene, 280, 486, 220, 44, tr('Use Paper'), () => {
+    const fill = (ans: string) => {
+      this.typed = ans.slice(0, 9);
+      this.display?.setText(fmtNum(Number(this.typed)));
+    };
+    const columns = () => (this.paper = new PaperPanel(scene, this.q, fill));
+    // The youngest get counting boxes to colour in (columns are one tap away).
+    const early = boxesFit(this.q);
+    root.add(button(scene, 280, 486, 220, 44, early ? tr('Counting boxes') : tr('Use Paper'), () => {
       if (this.answered) return;
-      this.paper = new PaperPanel(scene, this.q, (ans) => {
-        this.typed = ans.slice(0, 9);
-        this.display?.setText(fmtNum(Number(this.typed)));
-      });
+      this.paper = early ? new CountingBoxes(scene, this.q, fill, columns) : columns();
     }, { size: 19, color: 0x7a6a3a }));
 
     const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', 'DEL', '0', 'GO'];
@@ -276,7 +288,7 @@ export class QuestionPanel {
     else if (k === 'GO') {
       if (this.typed.length) this.submit(this.typed);
       return;
-    } else if (this.typed.length < 9) this.typed += k;
+    } else if (this.typed.length < 9) this.typed = this.typed === '0' ? k : this.typed + k;
     this.display?.setText(this.typed.length ? fmtNum(Number(this.typed)) : '?');
   }
 

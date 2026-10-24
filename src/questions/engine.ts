@@ -162,6 +162,8 @@ export function isCorrect(q: Question, given: string): boolean {
   // A tapped choice must be exactly that choice: in French "34,5" and "345"
   // are different answers, so commas only get ignored for typed numbers.
   if (q.input === 'choice') return sameChoice(given, q.answer);
+  // Typed numbers: "020" is 20 (the answer box shows 20 either way).
+  if (q.input === 'number') return normalize(given).replace(/^0+(?=\d)/, '') === normalize(q.answer).replace(/^0+(?=\d)/, '');
   return normalize(given) === normalize(q.answer);
 }
 
@@ -193,6 +195,9 @@ export function groupReport(stats: LearningStats, settings: LearningSettings, gr
   const { grade, pinned } = gradeState(stats, settings, groupId);
   return { answered, accuracy, strength, grade, pinned: !!pinned };
 }
+
+/** A question is not asked again within this many questions (unless a topic runs out). */
+const RECENT_WINDOW = 80;
 
 export class QuestionEngine {
   private lastWasRetry = false;
@@ -253,17 +258,24 @@ export class QuestionEngine {
       const rep = groupReport(this.stats, this.settings, g.id);
       return rep.answered < 5 ? 1.3 : 0.5 + (1 - rep.accuracy) * 1.5;
     });
-    let r = Math.random() * weights.reduce((a, b) => a + b, 0);
-    let group = pool[0];
-    for (let i = 0; i < pool.length; i++) {
-      r -= weights[i];
-      if (r <= 0) {
-        group = pool[i];
-        break;
+    const pickGroup = () => {
+      let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < pool.length; i++) {
+        r -= weights[i];
+        if (r <= 0) return pool[i];
       }
-    }
+      return pool[0];
+    };
 
-    const q = this.questionFor(group.id, subject);
+    // Some topics only have a few questions (shapes, days in a week...): when
+    // one would repeat a recent question, try another topic instead.
+    const latest = new Set(this.stats.recent.slice(-RECENT_WINDOW));
+    let group = pickGroup();
+    let q = this.questionFor(group.id, subject);
+    for (let tries = 0; tries < 8 && latest.has(q.id); tries++) {
+      group = pickGroup();
+      q = this.questionFor(group.id, subject);
+    }
     q.group = group.id;
     this.stats.recent.push(q.id);
     // Remember lots of past questions so repeats are rare.
@@ -421,7 +433,8 @@ export class QuestionEngine {
       if (rec.length > RECENT) rec.shift();
     }
 
-    if (!correct && !s.retry.some((r) => r.q.id === q.id)) {
+    // Missed: asked once more a little later (only once, so it doesn't keep coming back).
+    if (!correct && !q.isRetry && !s.retry.some((r) => r.q.id === q.id)) {
       // Ask it again in a few questions with fresh answer order.
       const again = { ...q, choices: q.choices ? shuffle([...q.choices]) : undefined };
       s.retry.push({ q: again, due: s.totalAsked + 3 + Math.floor(Math.random() * 4) });

@@ -5,7 +5,7 @@
 // works in English and French. Each question has a `key` that encodes its
 // numbers: the same question always gets the same id, and tests can
 // recompute the answer from it.
-import type { Difficulty, Question } from './types';
+import type { Difficulty, Question, ShapeId } from './types';
 import { chance, pick, ri, shuffle } from '../util/rng';
 import { L, fmtNum, getRegion, getUnits } from '../i18n';
 
@@ -138,7 +138,7 @@ const SHARE_STORIES: Story[] = [
 ];
 
 // ---------------------------------------------------------------- shapes
-interface Shape { id: string; en: string; enPl: string; fr: string; frPl: string; sides: number }
+interface Shape { id: ShapeId; en: string; enPl: string; fr: string; frPl: string; sides: number }
 const SHAPES: Shape[] = [
   { id: 'tri', en: 'triangle', enPl: 'triangles', fr: 'triangle', frPl: 'triangles', sides: 3 },
   { id: 'sq', en: 'square', enPl: 'squares', fr: 'carré', frPl: 'carrés', sides: 4 },
@@ -891,13 +891,16 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
       const CORNERS = L('A corner is where two sides meet. Go around the shape and count each corner one time.', 'Un sommet, c’est là où deux côtés se rencontrent. Fais le tour et compte chaque sommet une fois.');
       const t = d === 1 ? ri(0, 2) : d === 2 ? ri(0, 3) : ri(0, 4);
       if (d === 1 && t === 2 && chance(0.6)) {
-        return num(
-          'c:circle',
-          L('How many corners does a circle have?', 'Combien de sommets a un cercle?'),
-          0,
-          L('A circle is round all the way around, so it has 0 corners.', 'Un cercle est tout rond : il a 0 sommet.'),
-          L('A corner is a pointy spot where two straight sides meet. Is a circle pointy anywhere?', 'Un sommet est un coin pointu où deux côtés droits se rencontrent. Le cercle a-t-il un coin pointu?'),
-        );
+        return {
+          ...num(
+            'c:circle',
+            L('How many corners does a circle have?', 'Combien de sommets a un cercle?'),
+            0,
+            L('A circle is round all the way around, so it has 0 corners.', 'Un cercle est tout rond : il a 0 sommet.'),
+            L('A corner is a pointy spot where two straight sides meet. Is a circle pointy anywhere?', 'Un sommet est un coin pointu où deux côtés droits se rencontrent. Le cercle a-t-il un coin pointu?'),
+          ),
+          shape: { id: 'circle', count: 'corners' },
+        };
       }
       const pool = d === 1 ? SHAPES.slice(0, 3) : d === 2 ? SHAPES : SHAPES.slice(3);
       if (t === 3 && d === 2) {
@@ -924,24 +927,30 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
         const s = pick(SHAPES.slice(0, 5));
         const k = ri(2, 4);
         const adds = Array(k).fill(s.sides).join(' + ');
-        return num(
+        return {
+          shape: { id: s.id, count: 'sides' },
+          ...num(
           `tot:${s.id},${k}`,
           L(`How many sides do ${k} ${s.enPl} have in all?`, `Combien de côtés ont ${k} ${s.frPl} en tout?`),
           k * s.sides,
           L(`A ${s.en} has ${s.sides} sides. ${adds} = ${k * s.sides}.`, `Un ${s.fr} a ${s.sides} côtés. ${adds} = ${k * s.sides}.`),
           L('Find how many sides one shape has. Then add that number once for each shape.', 'Trouve combien de côtés a une figure. Ensuite, ajoute ce nombre une fois pour chaque figure.'),
-        );
+          ),
+        };
       }
       const s = pick(pool);
       if (t === 0)
-        return num(`s:${s.id}`, L(`How many sides does a ${s.en} have?`, `Combien de côtés a un ${s.fr}?`), s.sides, L(`A ${s.en} has ${s.sides} sides.`, `Un ${s.fr} a ${s.sides} côtés.`), SIDES);
-      return num(
+        return { ...num(`s:${s.id}`, L(`How many sides does a ${s.en} have?`, `Combien de côtés a un ${s.fr}?`), s.sides, L(`A ${s.en} has ${s.sides} sides.`, `Un ${s.fr} a ${s.sides} côtés.`), SIDES), shape: { id: s.id, count: 'sides' } };
+      return {
+        shape: { id: s.id, count: 'corners' },
+        ...num(
         `c:${s.id}`,
         L(`How many corners (vertices) does a ${s.en} have?`, `Combien de sommets a un ${s.fr}?`),
         s.sides,
         L(`A ${s.en} has ${s.sides} corners, the same as its number of sides.`, `Un ${s.fr} a ${s.sides} sommets, autant que de côtés.`),
         CORNERS,
-      );
+        ),
+      };
     },
   },
 
