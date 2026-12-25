@@ -21,6 +21,9 @@ import { itemName } from '../i18n/itemNames';
 const T = 16;
 const S = 3;
 const TS = T * S;
+/** All map glows share one layer so they draw in one batch (switching between
+ * glowing and normal drawing is slow on phones). */
+const GLOW_DEPTH = 1.5;
 
 export interface DungeonData {
   floor?: number;
@@ -108,7 +111,10 @@ export class DungeonScene extends Phaser.Scene {
 
     this.cameras.main.setBackgroundColor(this.area().theme.bg);
     playMusic(this.area().theme.music);
+    const firstMapObject = this.children.list.length;
     this.drawMap();
+    this.mapObjects = this.children.list.slice(firstMapObject) as unknown as Phaser.GameObjects.Components.Visible[];
+    this.lastCull = undefined;
     this.drawObjects();
 
     const cls = classOf(p);
@@ -146,6 +152,8 @@ export class DungeonScene extends Phaser.Scene {
       m.chests.forEach((c) => add(c, 90));
     }
 
+    this.mergeLights();
+
     this.marker = this.add.rectangle(0, 0, TS - 6, TS - 6).setStrokeStyle(3, 0xffd24a, 0.8).setVisible(false).setDepth(5);
 
     this.buildHud();
@@ -161,6 +169,48 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   private glowSpots: { x: number; y: number; r: number; flicker: number }[] = [];
+  /** Map pictures (floor, walls, glows...); the ones far off-screen are hidden. */
+  private mapObjects: Phaser.GameObjects.Components.Visible[] = [];
+  private lastCull?: { x: number; y: number };
+
+  /**
+   * Hide map pictures that are far outside the screen, so phones don't draw
+   * thousands of them every frame. Runs again whenever the camera moves a bit.
+   */
+  private cullMap() {
+    const v = this.cameras.main.worldView;
+    if (this.lastCull && Math.abs(v.x - this.lastCull.x) < TS && Math.abs(v.y - this.lastCull.y) < TS) return;
+    this.lastCull = { x: v.x, y: v.y };
+    const m = 300;
+    for (const o of this.mapObjects) {
+      const g = o as unknown as { x: number; y: number; scrollFactorX?: number; width?: number };
+      if (g.scrollFactorX === 0 || (g.width ?? 0) > W * 2) continue;
+      o.setVisible(g.x > v.x - m && g.x < v.right + m && g.y > v.y - m && g.y < v.bottom + m);
+    }
+  }
+
+  /**
+   * Lights that touch (like a row of lava tiles) become one bigger light, so
+   * the darkness has fewer holes to cut each frame.
+   */
+  private mergeLights() {
+    const cell = TS * 2;
+    const out: typeof this.glowSpots = [];
+    const groups = new Map<string, typeof this.glowSpots>();
+    for (const l of this.glowSpots) {
+      if (l.r > 120) {
+        out.push(l);
+        continue;
+      }
+      const k = `${Math.floor(l.x / cell)},${Math.floor(l.y / cell)}`;
+      groups.set(k, [...(groups.get(k) ?? []), l]);
+    }
+    for (const g of groups.values()) {
+      if (g.length === 1) out.push(g[0]);
+      else out.push({ x: g.reduce((a, l) => a + l.x, 0) / g.length, y: g.reduce((a, l) => a + l.y, 0) / g.length, r: Math.max(...g.map((l) => l.r)) * 1.35, flicker: g[0].flicker });
+    }
+    this.glowSpots = out;
+  }
   private dark?: Phaser.GameObjects.RenderTexture;
   private brush?: Phaser.GameObjects.Image;
   private petSprite?: Phaser.GameObjects.Container;
@@ -265,7 +315,7 @@ export class DungeonScene extends Phaser.Scene {
         if (map.tiles[y][x] !== FLOOR && map.tiles[y + 1][x] === FLOOR && (x * 31 + y * 17) % 6 === 0) {
           const torch = this.add.image(x * TS + TS / 2, y * TS + TS / 2, th.torch ?? 'tile_torch').setScale(S).setDepth(2);
           this.glowSpots.push({ x: torch.x, y: torch.y + 20, r: 230, flicker: x * 3.1 + y });
-          const glow = this.add.image(torch.x, torch.y, 'glow').setScale(9).setTint(th.torchGlow ?? 0xffa040).setAlpha(0.25).setDepth(1).setBlendMode('ADD');
+          const glow = this.add.image(torch.x, torch.y, 'glow').setScale(9).setTint(th.torchGlow ?? 0xffa040).setAlpha(0.25).setDepth(GLOW_DEPTH).setBlendMode('ADD');
           this.tweens.add({ targets: glow, alpha: 0.4, scale: 10, duration: 500 + ((x * y) % 300), yoyo: true, repeat: -1 });
         }
       }
@@ -341,7 +391,7 @@ export class DungeonScene extends Phaser.Scene {
             this.add.image(tx, ty, `${a.p}_props`, a.torch.prop).setScale(HD).setDepth(2);
             flame(this, tx, ty + (kind === 'volcano' ? -2 : 2), FX_SCALE * 0.3, 3, x + y);
             this.glowSpots.push({ x: tx, y: ty + 20, r: 230, flicker: x * 3.1 + y });
-            const glow = this.add.image(tx, ty - 6, 'glow').setScale(9).setTint(a.torch.glow).setAlpha(0.25).setDepth(1).setBlendMode('ADD');
+            const glow = this.add.image(tx, ty - 6, 'glow').setScale(9).setTint(a.torch.glow).setAlpha(0.25).setDepth(GLOW_DEPTH).setBlendMode('ADD');
             this.tweens.add({ targets: glow, alpha: 0.4, scale: 10, duration: 500 + ((x * y) % 300), yoyo: true, repeat: -1 });
             for (let k = 0; k < 3; k++) {
               const d = this.add.image(tx + Phaser.Math.Between(-50, 50), ty + Phaser.Math.Between(10, 90), 'dot').setTint(0xffe0b0).setScale(0.3).setBlendMode('ADD').setDepth(25);
@@ -372,14 +422,14 @@ export class DungeonScene extends Phaser.Scene {
   /** A small coloured glow that pulses and lights up the darkness a little. */
   private hdGlow(x: number, y: number, color: number, scale: number, r: number) {
     this.glowSpots.push({ x, y, r, flicker: x * 0.13 + y });
-    const g = this.add.image(x, y, 'glow').setScale(scale).setTint(color).setAlpha(0.18).setDepth(1).setBlendMode('ADD');
+    const g = this.add.image(x, y, 'glow').setScale(scale).setTint(color).setAlpha(0.18).setDepth(GLOW_DEPTH).setBlendMode('ADD');
     this.tweens.add({ targets: g, alpha: 0.32, duration: 1200 + ((x + y) % 700), yoyo: true, repeat: -1, ease: 'Sine.InOut' });
   }
 
   /** A soft pulsing orange glow (lava), which also lights up the darkness. */
   private lavaGlow(x: number, y: number, r: number) {
     this.glowSpots.push({ x, y, r, flicker: x * 0.37 + y });
-    const g = this.add.image(x, y, 'glow').setScale(r / 22).setTint(0xff5a1a).setAlpha(0.22).setDepth(1).setBlendMode('ADD');
+    const g = this.add.image(x, y, 'glow').setScale(r / 22).setTint(0xff5a1a).setAlpha(0.22).setDepth(GLOW_DEPTH).setBlendMode('ADD');
     this.tweens.add({ targets: g, alpha: 0.38, duration: 900 + ((x + y) % 500), yoyo: true, repeat: -1 });
   }
 
@@ -835,6 +885,7 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   update(time: number) {
+    this.cullMap();
     this.drawDarkness(time);
     if (this.busy || this.moving) return;
     const up = { isDown: false } as Phaser.Input.Keyboard.Key;
