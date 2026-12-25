@@ -1,5 +1,8 @@
 import { chance, pick, ri } from '../util/rng';
 
+/** Highest hero (and monster) level. */
+export const LEVEL_CAP = 30;
+
 export interface EnemyDef {
   id: string;
   name: string;
@@ -31,6 +34,17 @@ export const ENEMIES: Record<string, EnemyDef> = {
   owlbear: { id: 'owlbear', name: 'Fluffy Owlbear', sprite: 'enemy_owlbear', hp: 1.25, atk: 1.15, armor: 1.0, verb: 'swipes at' },
   bandit: { id: 'bandit', name: 'Leaf Bandit', sprite: 'enemy_bandit', hp: 0.95, atk: 1.15, armor: 0.8, verb: 'shoots at' },
   mossgolem: { id: 'mossgolem', name: 'Moss Golem', sprite: 'enemy_mossgolem', hp: 1.3, atk: 1.0, armor: 1.5, verb: 'thumps' },
+  // New monsters for the first two areas
+  troll: { id: 'troll', name: 'Cave Troll', sprite: 'enemy_troll', hp: 1.35, atk: 1.15, armor: 1.1, verb: 'clubs' },
+  fox: { id: 'fox', name: 'Thistle Fox', sprite: 'enemy_fox', hp: 0.85, atk: 1.15, armor: 0.6, verb: 'nips' },
+  // Area 3: Emberpeak Volcano
+  magmaslime: { id: 'magmaslime', name: 'Magma Slime', sprite: 'enemy_magmaslime', hp: 0.9, atk: 0.95, armor: 0.6, verb: 'splats' },
+  firesprite: { id: 'firesprite', name: 'Ember Sprite', sprite: 'enemy_firesprite', hp: 0.7, atk: 1.15, armor: 0.3, verb: 'zaps' },
+  salamander: { id: 'salamander', name: 'Fire Salamander', sprite: 'enemy_salamander', hp: 1.0, atk: 1.1, armor: 0.8, verb: 'spits fire at' },
+  cindercrab: { id: 'cindercrab', name: 'Cinder Crab', sprite: 'enemy_cindercrab', hp: 1.0, atk: 1.0, armor: 1.6, verb: 'pinches' },
+  kobold: { id: 'kobold', name: 'Kobold Miner', sprite: 'enemy_kobold', hp: 0.95, atk: 1.1, armor: 1.0, verb: 'whacks' },
+  cinderhound: { id: 'cinderhound', name: 'Cinder Hound', sprite: 'enemy_cinderhound', hp: 1.1, atk: 1.2, armor: 0.8, verb: 'bites' },
+  lavagolem: { id: 'lavagolem', name: 'Lava Golem', sprite: 'enemy_lavagolem', hp: 1.35, atk: 1.05, armor: 1.5, verb: 'thumps' },
 };
 
 export interface FloorDef {
@@ -86,7 +100,7 @@ export function rollRareTier(r = Math.random()): RareTier | undefined {
 /** Turn a normal monster into a rare spawn of the given tier. */
 export function makeRare(e: EnemyInstance, tier: RareTier): EnemyInstance {
   const t = RARE_TIERS[tier];
-  const up = makeEnemy(e.def.id, Math.min(20, e.level + t.levels));
+  const up = makeEnemy(e.def.id, Math.min(LEVEL_CAP, e.level + t.levels));
   const maxHp = Math.round(up.maxHp * t.hp);
   return {
     ...up,

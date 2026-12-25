@@ -215,7 +215,7 @@ export class DungeonScene extends Phaser.Scene {
         const t = map.tiles[y][x];
         if (t !== FLOOR && !nearFloor(x, y)) continue;
         let key: string;
-        if (t === FLOOR) key = (x * 7 + y * 13) % 9 === 0 ? th.floorAlt : th.floor;
+        if (t === FLOOR) key = (x * 7 + y * 13) % (th.lava ? 14 : 9) === 0 ? th.floorAlt : th.floor;
         else {
           const below = y + 1 < map.h ? map.tiles[y + 1][x] : 0;
           key = below === FLOOR ? th.wall : th.wallTop;
@@ -231,8 +231,12 @@ export class DungeonScene extends Phaser.Scene {
         if (t !== FLOOR && key === th.wallTop) img.setTint(0xbbbbcc);
         // Little flowers, bushes and logs scattered on the forest floor.
         if (t === FLOOR && th.deco.length && (x * 37 + y * 53) % 23 === 0 && !this.isObstacle({ x, y })) {
-          this.add.image(x * TS + TS / 2, y * TS + TS / 2, th.deco[(x + y) % th.deco.length]).setScale(S).setDepth(1);
+          const d = th.deco[(x + y) % th.deco.length];
+          this.add.image(x * TS + TS / 2, y * TS + TS / 2, d).setScale(S).setDepth(1);
+          if (th.lava && d === 'deco_lava_pool') this.lavaGlow(x * TS + TS / 2, y * TS + TS / 2, 110);
         }
+        // Glowing lava cracks light up the dark.
+        if (th.lava && key === th.floorAlt) this.lavaGlow(x * TS + TS / 2, y * TS + TS / 2, 90);
       }
     }
     if (th.outdoor) {
@@ -247,13 +251,27 @@ export class DungeonScene extends Phaser.Scene {
     for (let y = 1; y < map.h - 1; y++) {
       for (let x = 0; x < map.w; x++) {
         if (map.tiles[y][x] !== FLOOR && map.tiles[y + 1][x] === FLOOR && (x * 31 + y * 17) % 6 === 0) {
-          const torch = this.add.image(x * TS + TS / 2, y * TS + TS / 2, 'tile_torch').setScale(S).setDepth(2);
+          const torch = this.add.image(x * TS + TS / 2, y * TS + TS / 2, th.torch ?? 'tile_torch').setScale(S).setDepth(2);
           this.glowSpots.push({ x: torch.x, y: torch.y + 20, r: 230, flicker: x * 3.1 + y });
-          const glow = this.add.image(torch.x, torch.y, 'glow').setScale(9).setTint(0xffa040).setAlpha(0.25).setDepth(1).setBlendMode('ADD');
+          const glow = this.add.image(torch.x, torch.y, 'glow').setScale(9).setTint(th.torchGlow ?? 0xffa040).setAlpha(0.25).setDepth(1).setBlendMode('ADD');
           this.tweens.add({ targets: glow, alpha: 0.4, scale: 10, duration: 500 + ((x * y) % 300), yoyo: true, repeat: -1 });
         }
       }
     }
+    if (th.lava) {
+      // Embers floating up through the volcano.
+      for (let i = 0; i < 45; i++) {
+        const e = this.add.image(Phaser.Math.Between(0, map.w * TS), Phaser.Math.Between(0, map.h * TS), 'dot').setTint(i % 3 ? 0xff7a2a : 0xffd040).setScale(0.45).setBlendMode('ADD').setDepth(25);
+        this.tweens.add({ targets: e, y: e.y - Phaser.Math.Between(80, 200), x: e.x + Phaser.Math.Between(-30, 30), alpha: { from: 0.9, to: 0 }, duration: Phaser.Math.Between(2000, 4000), repeat: -1, delay: Phaser.Math.Between(0, 3000) });
+      }
+    }
+  }
+
+  /** A soft pulsing orange glow (lava), which also lights up the darkness. */
+  private lavaGlow(x: number, y: number, r: number) {
+    this.glowSpots.push({ x, y, r, flicker: x * 0.37 + y });
+    const g = this.add.image(x, y, 'glow').setScale(r / 22).setTint(0xff5a1a).setAlpha(0.22).setDepth(1).setBlendMode('ADD');
+    this.tweens.add({ targets: g, alpha: 0.38, duration: 900 + ((x + y) % 500), yoyo: true, repeat: -1 });
   }
 
   private drawObjects() {
@@ -265,7 +283,7 @@ export class DungeonScene extends Phaser.Scene {
       const isBossDoor = placeOf(this.world.floor + 1).kind === 'lair';
       const exit = at(map.exit, isBossDoor ? th.bossDoor : th.exit);
       if (isBossDoor) {
-        const g = this.add.image(exit.x, exit.y, 'glow').setScale(8).setTint(th.outdoor ? 0x6aff4a : 0xff4040).setAlpha(0.3).setBlendMode('ADD').setDepth(3);
+        const g = this.add.image(exit.x, exit.y, 'glow').setScale(8).setTint(th.outdoor ? 0x6aff4a : th.lava ? 0xff7a1a : 0xff4040).setAlpha(0.3).setBlendMode('ADD').setDepth(3);
         this.tweens.add({ targets: g, alpha: 0.6, duration: 800, yoyo: true, repeat: -1 });
       }
     } else {
@@ -844,7 +862,7 @@ export class DungeonScene extends Phaser.Scene {
     sfx('chest');
     this.chestSprites.get(key)?.setTexture('tile_chest_open');
     const levels = this.place().floor?.levels ?? [1, 3];
-    const ilvl = Math.min(20, ri(levels[0], levels[1]) + 1);
+    const ilvl = Math.min(LEVEL_CAP, ri(levels[0], levels[1]) + 1);
     const item = makeItem(ilvl, { cls: classOf(p), rarity: Math.random() < 0.5 ? 'uncommon' : Math.random() < 0.7 ? 'rare' : 'epic' });
     const gold = ri(5, 12) * Math.ceil(ilvl / 3);
     // Chests often hold a potion too.
@@ -876,7 +894,7 @@ export class DungeonScene extends Phaser.Scene {
     }
     if (nextIsLair && p.level < boss.minLevel) {
       this.dialog([
-        this.area().theme.outdoor ? tr('A huge gate made of twisted roots, glowing green...') : tr('A heavy door with a crown carved on it...'),
+        this.area().theme.gateText ? tr(this.area().theme.gateText!) : this.area().theme.outdoor ? tr('A huge gate made of twisted roots, glowing green...') : tr('A heavy door with a crown carved on it...'),
         tr('A deep voice rumbles: "Come back when you\'re stronger, little hero!" (Reach level {need} to enter. You are level {level}.)', { need: boss.minLevel, level: p.level }),
       ]);
       return;

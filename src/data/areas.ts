@@ -17,6 +17,13 @@ export interface Theme {
   outdoor: boolean;
   bg: number;
   music: string;
+  /** Wall light in caves (default: a torch) and its glow colour. */
+  torch?: string;
+  torchGlow?: number;
+  /** Volcano: lava glow and rising embers. */
+  lava?: boolean;
+  /** What the boss door looks like when it is still locked. */
+  gateText?: string;
 }
 
 export interface BossDef {
@@ -63,7 +70,7 @@ export const AREAS: AreaDef[] = [
     floors: [
       { name: 'Mossfang Caverns - Floor 1', levels: [1, 3], enemies: ['slime', 'rat', 'bat', 'mushroom'], maxGroup: 2, monsters: 9 },
       { name: 'Mossfang Caverns - Floor 2', levels: [4, 6], enemies: ['mushroom', 'spider', 'goblin', 'bat', 'wolf'], maxGroup: 3, monsters: 10 },
-      { name: 'Mossfang Caverns - Floor 3', levels: [7, 9], enemies: ['goblin', 'wolf', 'skeleton', 'spider'], maxGroup: 3, monsters: 11 },
+      { name: 'Mossfang Caverns - Floor 3', levels: [7, 9], enemies: ['goblin', 'wolf', 'skeleton', 'spider', 'troll'], maxGroup: 3, monsters: 11 },
     ],
     boss: {
       id: 'grukk',
@@ -100,8 +107,8 @@ export const AREAS: AreaDef[] = [
       music: 'forest',
     },
     floors: [
-      { name: 'Whisperwood Forest - The Edge', levels: [11, 13], enemies: ['boar', 'pixie', 'snapper', 'sapling'], maxGroup: 2, monsters: 10 },
-      { name: 'Whisperwood Forest - Deep Woods', levels: [14, 16], enemies: ['sapling', 'beetle', 'bandit', 'pixie', 'boar'], maxGroup: 3, monsters: 11 },
+      { name: 'Whisperwood Forest - The Edge', levels: [11, 13], enemies: ['boar', 'pixie', 'snapper', 'sapling', 'fox'], maxGroup: 2, monsters: 10 },
+      { name: 'Whisperwood Forest - Deep Woods', levels: [14, 16], enemies: ['sapling', 'beetle', 'bandit', 'pixie', 'boar', 'fox'], maxGroup: 3, monsters: 11 },
       { name: 'Whisperwood Forest - Ancient Grove', levels: [17, 19], enemies: ['owlbear', 'mossgolem', 'bandit', 'beetle'], maxGroup: 3, monsters: 12 },
     ],
     boss: {
@@ -120,6 +127,49 @@ export const AREAS: AreaDef[] = [
         'Answer 4 of 5 questions right to defeat him!',
       ],
       lootName: "Gnarlroot's",
+    },
+  },
+  {
+    id: 'volcano',
+    name: 'Emberpeak Volcano',
+    theme: {
+      floor: 'tile_basalt',
+      floorAlt: 'tile_basalt_lava',
+      wall: 'tile_basalt_wall',
+      wallTop: 'tile_basalt_top',
+      exit: 'tile_volcano_exit',
+      bossDoor: 'tile_volcano_gate',
+      spring: 'tile_fountain',
+      deco: ['deco_lava_pool', 'deco_obsidian', 'deco_ember_rock'],
+      outdoor: false,
+      bg: 0x140a0a,
+      music: 'dungeon',
+      torch: 'tile_brazier',
+      torchGlow: 0xff5a1a,
+      lava: true,
+      gateText: 'A huge black gate, hot to the touch. Something big is breathing behind it...',
+    },
+    floors: [
+      { name: 'Emberpeak Volcano - Ash Tunnels', levels: [21, 23], enemies: ['magmaslime', 'firesprite', 'kobold', 'salamander'], maxGroup: 2, monsters: 10 },
+      { name: 'Emberpeak Volcano - Lava Falls', levels: [24, 26], enemies: ['salamander', 'cindercrab', 'kobold', 'cinderhound', 'firesprite'], maxGroup: 3, monsters: 11 },
+      { name: 'Emberpeak Volcano - The Fiery Heart', levels: [27, 29], enemies: ['cinderhound', 'lavagolem', 'cindercrab', 'magmaslime'], maxGroup: 3, monsters: 12 },
+    ],
+    boss: {
+      id: 'pyraxa',
+      name: 'Pyraxa the Lava Dragon',
+      shortName: 'Pyraxa',
+      sprite: 'boss_dragon',
+      level: 30,
+      minLevel: 27,
+      lairName: "Pyraxa's Lair",
+      lairSub: 'The ground shakes. A dragon wakes up...',
+      verb: 'breathes fire on',
+      intro: [
+        'PYRAXA: "A tiny hero in MY volcano? How brave... or how silly!"',
+        'PYRAXA: "Only a true genius can cool my flames. Let\'s see what you know!"',
+        'Answer 4 of 5 questions right to defeat her!',
+      ],
+      lootName: "Pyraxa's",
     },
   },
 ];

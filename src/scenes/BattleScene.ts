@@ -198,6 +198,7 @@ export class BattleScene extends Phaser.Scene {
   private drawBackground() {
     const th = this.area().theme;
     if (th.outdoor) return this.drawForestBackground();
+    if (th.lava) return this.drawVolcanoBackground();
     this.cameras.main.setBackgroundColor(0x120e1c);
     const g = this.add.graphics().setDepth(0);
     // Back wall
@@ -219,6 +220,40 @@ export class BattleScene extends Phaser.Scene {
       this.add.image(tx, 250, 'tile_torch').setScale(3);
       const glow = this.add.image(tx, 250, 'glow').setScale(12).setTint(0xffa040).setAlpha(0.3).setBlendMode('ADD');
       this.tweens.add({ targets: glow, alpha: 0.45, duration: 450, yoyo: true, repeat: -1 });
+    }
+  }
+
+  /** Inside the volcano: dark basalt, a river of lava behind, glowing cracks and rising embers. */
+  private drawVolcanoBackground() {
+    const th = this.area().theme;
+    this.cameras.main.setBackgroundColor(0x140a0a);
+    const g = this.add.graphics().setDepth(0);
+    for (let x = 0; x < W; x += 48) {
+      for (let y = 0; y < 182; y += 48) this.add.image(x, y, th.wallTop).setOrigin(0).setScale(3).setTint(0xa08080);
+    }
+    // A glowing lava river behind the fighters.
+    g.fillStyle(0x9a2414, 1).fillRect(0, 182, W, 52);
+    g.fillStyle(0xff8a1a, 1).fillRect(0, 192, W, 30);
+    g.fillStyle(0xffd040, 1).fillRect(0, 202, W, 10);
+    for (let x = 0; x < W; x += 60) {
+      const blob = this.add.ellipse(x, 207, 46, 10, 0xfff4b0, 0.8).setBlendMode('ADD');
+      this.tweens.add({ targets: blob, x: x + 60, duration: 3000, repeat: -1 });
+    }
+    const riverGlow = this.add.rectangle(0, 140, W, 140, 0xff5a1a, 0.18).setOrigin(0).setBlendMode('ADD');
+    this.tweens.add({ targets: riverGlow, fillAlpha: 0.3, duration: 1400, yoyo: true, repeat: -1 });
+    for (let x = 0; x < W; x += 48) this.add.image(x, 230, th.wall).setOrigin(0).setScale(3).setTint(0xd0b0a0);
+    for (let x = 0; x < W; x += 48) {
+      for (let y = 278; y < H; y += 48) this.add.image(x, y, (x * 3 + y) % 11 === 0 ? th.floorAlt : th.floor).setOrigin(0).setScale(3);
+    }
+    g.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.6, 0.6, 0, 0).fillRect(0, 0, W, 110);
+    for (const bx of [150, 480, 810]) {
+      this.add.image(bx, 250, th.torch ?? 'tile_torch').setScale(3);
+      const glow = this.add.image(bx, 250, 'glow').setScale(12).setTint(th.torchGlow ?? 0xffa040).setAlpha(0.3).setBlendMode('ADD');
+      this.tweens.add({ targets: glow, alpha: 0.45, duration: 450, yoyo: true, repeat: -1 });
+    }
+    for (let i = 0; i < 26; i++) {
+      const e = this.add.image(Phaser.Math.Between(0, W), Phaser.Math.Between(240, H), 'dot').setTint(i % 3 ? 0xff7a2a : 0xffd040).setScale(0.45).setBlendMode('ADD').setDepth(2);
+      this.tweens.add({ targets: e, y: e.y - Phaser.Math.Between(120, 260), x: e.x + Phaser.Math.Between(-30, 30), alpha: { from: 0.9, to: 0 }, duration: Phaser.Math.Between(1800, 3600), repeat: -1, delay: Phaser.Math.Between(0, 2500) });
     }
   }
 
@@ -1418,6 +1453,100 @@ export class BattleScene extends Phaser.Scene {
         windUp(() => this.monsterShot('fx_goo_bolt', fx0, fy0, tx, ty, 420, () => { at('fx_goo_splat'); impact(); this.time.delayedCall(250, done); }, { arc: 70 }));
         return;
       }
+      case 'enemy_magmaslime': {
+        // Spit a glob of lava.
+        windUp(() => this.monsterShot('fx_fire_bolt', fx0, fy0, tx, ty, 420, () => { at('fx_fire_boom', FX_SCALE * 0.9); impact(); this.time.delayedCall(250, done); }, { arc: 70 }));
+        return;
+      }
+      case 'enemy_salamander': {
+        // Spit a fireball.
+        windUp(() => { sfx('fire'); flyBolt(this, 'fire', fx0, fy0, tx, ty, 340, () => { at('fx_fire_boom'); impact(); this.time.delayedCall(250, done); }); });
+        return;
+      }
+      case 'enemy_firesprite': {
+        // Flit up, then throw sparks of fire.
+        this.tweens.add({ targets: sp, y: sp.y - 30, duration: 200, yoyo: true });
+        let n = 0;
+        for (let k = 0; k < 3; k++) {
+          this.time.delayedCall(120 + k * 90, () => this.monsterShot('fx_fire_bolt', fx0, fy0 - 30, tx + Phaser.Math.Between(-14, 14), ty + Phaser.Math.Between(-14, 14), 300, () => {
+            at('fx_hit', 4, { tint: 0xffb040 });
+            if (++n === 3) { impact(); this.time.delayedCall(250, done); }
+          }, { arc: 30 - k * 30, scale: FX_SCALE * 0.6 }));
+        }
+        return;
+      }
+      case 'enemy_cindercrab': {
+        // Scuttle in sideways and snap both claws.
+        lunge(260, () => { at('fx_bite', FX_SCALE, { tint: 0xffa060 }); this.time.delayedCall(100, () => at('fx_bite', FX_SCALE * 0.8, { tint: 0xffa060 })); impact(); home(); });
+        return;
+      }
+      case 'enemy_kobold': {
+        // Throw a spinning pickaxe (a rock here) and then charge in.
+        windUp(() => this.monsterShot('fx_rock', fx0, fy0, tx, ty, 360, () => { at('fx_hit', 5, { tint: 0xffe066 }); impact(); dizzy(); this.time.delayedCall(250, done); }, { arc: 80, scale: FX_SCALE * 0.8, spin: true }));
+        return;
+      }
+      case 'enemy_cinderhound': {
+        // Pounce with burning claws.
+        windUp(() => lunge(280, () => { at('fx_claw', FX_SCALE * 1.1, { tint: 0xffa040 }); at('fx_fire_boom', FX_SCALE * 0.7); impact(); home(180); }, 80));
+        return;
+      }
+      case 'enemy_lavagolem': {
+        // Hurl a blazing meteor.
+        windUp(() => this.monsterShot('fx_meteor', fx0, fy0 - 30, tx, ty, 520, () => {
+          playFx(this, 'fx_fire_boom', tx, ty, { scale: FX_SCALE * 1.5, depth: 168 });
+          this.cameras.main.shake(220, 0.014);
+          impact();
+          this.time.delayedCall(350, done);
+        }, { arc: 130, scale: FX_SCALE * 0.8 }));
+        return;
+      }
+      case 'boss_dragon': {
+        // Pyraxa breathes a river of fire, and meteors rain down.
+        sfx('roar');
+        this.tweens.add({ targets: sp, y: sp.y - 30, angle: -8, duration: 350, yoyo: true, hold: 700 });
+        this.time.delayedCall(350, () => {
+          sfx('fire');
+          const mx = sp.x + 90;
+          const my = sp.y - 60;
+          for (let k = 0; k < 14; k++) {
+            this.time.delayedCall(k * 45, () => this.monsterShot('fx_fire_bolt', mx, my, tx + Phaser.Math.Between(-30, 30), ty + Phaser.Math.Between(-30, 30), 300, () => {
+              if (k % 3 === 0) playFx(this, 'fx_fire_boom', tx + Phaser.Math.Between(-30, 30), ty + Phaser.Math.Between(-30, 30), { scale: FX_SCALE, depth: 168 });
+            }, { scale: FX_SCALE * 1.3 }));
+          }
+          this.time.delayedCall(14 * 45 + 300, () => {
+            this.cameras.main.shake(380, 0.022);
+            cameraPunch(this, 1.06, 100);
+            playFx(this, 'fx_fire_boom', tx, ty, { scale: FX_SCALE * 1.9, depth: 169 });
+            impact();
+            this.knock(tgt, tgt === this.hero ? this.heroHome.x : tgt.x, true);
+            for (let k = 0; k < 3; k++) {
+              const rx = tx + Phaser.Math.Between(-120, 120);
+              this.time.delayedCall(100 + k * 130, () => this.monsterShot('fx_meteor', rx + 80, -40, rx, ty + 30, 360, () => playFx(this, 'fx_fire_boom', rx, ty + 30, { scale: FX_SCALE * 0.8, depth: 167 }), { scale: FX_SCALE * 0.6 }));
+            }
+            this.time.delayedCall(700, done);
+          });
+        });
+        return;
+      }
+      case 'enemy_troll': {
+        // Big wind-up, then a huge club smash.
+        this.tweens.add({ targets: sp, angle: -15, duration: 260, yoyo: true });
+        this.time.delayedCall(260, () => lunge(260, () => {
+          this.cameras.main.shake(220, 0.016);
+          at('fx_hit', 7, { tint: 0xffe066 });
+          playFx(this, 'fx_dust', tx, ty + 20, { scale: FX_SCALE * 1.2, depth: 167 });
+          impact();
+          this.knock(tgt, tgt === this.hero ? this.heroHome.x : tgt.x, true);
+          dizzy();
+          home(200);
+        }, 50));
+        return;
+      }
+      case 'enemy_fox': {
+        // Dart in, nip, and zip back out.
+        lunge(140, () => { at('fx_bite', FX_SCALE * 0.8); impact(); this.tweens.add({ targets: sp, x: f.home.x, y: f.home.y, duration: 180, ease: 'Quad.Out', onComplete: done }); }, 40);
+        return;
+      }
       case 'enemy_spider': {
         // Shoot a web, then scuttle in and bite.
         windUp(() => this.monsterShot('fx_web_bolt', fx0, fy0, tx, ty, 360, () => {
@@ -1596,8 +1725,8 @@ export class BattleScene extends Phaser.Scene {
       this.earnedXp += this.isBoss ? f.e.xp : xpFor(f.e, p.level);
       if (!this.isBoss && f.e.level < p.level - 1) this.lowLevelXp = true;
       this.earnedGold += f.e.gold;
-      if (f.e.rare) loot.push(...rareLoot(f.e.rare, Math.min(20, f.e.level), cls));
-      else if (!this.isBoss && chance(0.35)) loot.push(makeItem(Math.min(20, f.e.level), { cls }));
+      if (f.e.rare) loot.push(...rareLoot(f.e.rare, Math.min(LEVEL_CAP, f.e.level), cls));
+      else if (!this.isBoss && chance(0.35)) loot.push(makeItem(Math.min(LEVEL_CAP, f.e.level), { cls }));
       // Potions drop too: stronger ones from higher-level monsters.
       if (!this.isBoss && chance(0.22)) this.potionLoot.push(this.randomPotion(f.e.level));
     }

@@ -154,4 +154,5 @@ export const FR_DUNGEON: Record<string, string> = {
   'Pet with ~{n} health': 'Compagnon de ~{n} PV',
   '~{n} to each enemy': '~{n} à chaque ennemi',
   '~{n} damage': '~{n} dégâts',
+  "A huge black gate, hot to the touch. Something big is breathing behind it...": "Une immense porte noire, brûlante. Quelque chose de gros respire derrière...",
 };

@@ -14,7 +14,8 @@ import { getLang, type Lang } from '../i18n';
 import { upgradePotions, type PotionBag } from '../data/potions';
 import { uid } from '../util/rng';
 
-export const LEVEL_CAP = 20;
+export { LEVEL_CAP } from '../data/enemies';
+import { LEVEL_CAP } from '../data/enemies';
 export const BAG_SIZE = 30;
 
 export interface Profile {

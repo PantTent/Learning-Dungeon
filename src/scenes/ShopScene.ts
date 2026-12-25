@@ -80,15 +80,16 @@ export class TravelScene extends Phaser.Scene {
     txt(this, W / 2, 58, tr('Campfire Travel'), 28, '#ffd24a').setOrigin(0.5);
     txt(this, W / 2, 92, tr('Jump to any place you have already reached.'), 16, C.dim).setOrigin(0.5);
     AREAS.forEach((area, ai) => {
-      const x = W / 2 - 205 + ai * 410;
-      txt(this, x, 128, tr(area.name), 20, area.theme.outdoor ? '#8aff6a' : '#c8b8ff').setOrigin(0.5);
+      const colW = Math.min(410, (W - 160) / AREAS.length);
+      const x = W / 2 + (ai - (AREAS.length - 1) / 2) * colW;
+      txt(this, x, 128, tr(area.name), AREAS.length > 2 ? 17 : 20, area.theme.outdoor ? '#8aff6a' : area.theme.lava ? '#ffb06a' : '#c8b8ff').setOrigin(0.5);
       PLACES.filter((pl) => pl.area === ai).forEach((pl, i) => {
         const unlocked = pl.index <= p.maxFloor;
         const full = tr(pl.name);
         const prefix = `${tr(area.name)} - `;
         const label = pl.kind !== 'lair' && full.startsWith(prefix) ? full.slice(prefix.length) : full;
         const paid = ai >= FREE_LIMITS.dungeonAreas && !fullGame('dungeon');
-        const b = button(this, x, 172 + i * 62, 360, 52, unlocked ? label : tr('{place} (locked)', { place: label }), () => {
+        const b = button(this, x, 172 + i * 62, colW - 20, 52, unlocked ? label : tr('{place} (locked)', { place: label }), () => {
           if (paid) {
             fullGamePrompt(this, 'dungeon', tr('{place} is part of the full game.', { place: tr(area.name) }));
             return;
@@ -96,7 +97,7 @@ export class TravelScene extends Phaser.Scene {
           this.scene.stop();
           this.scene.stop('Dungeon');
           this.scene.start('Dungeon', { floor: pl.index });
-        }, { size: 18, color: pl.kind === 'lair' ? 0x8a3a3a : area.theme.outdoor ? 0x2f6a3a : 0x4b3a78 });
+        }, { size: AREAS.length > 2 ? 15 : 18, color: pl.kind === 'lair' ? 0x8a3a3a : area.theme.outdoor ? 0x2f6a3a : area.theme.lava ? 0x7a3a1a : 0x4b3a78 });
         b.setEnabled(unlocked);
       });
     });
