@@ -3,12 +3,12 @@ import { groupsForGrade, mathTopicsForGrade, topicGroups, type Grade } from './c
 import { ladderFor } from './ladders';
 import { EARLY_GENERATORS } from './mathEarly';
 import { makeMathQuestion, mathTopicLevels } from './math';
-import { getUnits, regionName, setLang, setRegion } from '../i18n';
+import { countryName, getUnits, setCountry, setLang } from '../i18n';
 
-describe('Nova Scotia school program', () => {
-  beforeEach(() => setRegion('ns'));
+describe('Canadian school program', () => {
+  beforeEach(() => setCountry('ca'));
   afterAll(() => {
-    setRegion('home');
+    setCountry('us');
     setLang('en');
   });
 
@@ -72,12 +72,13 @@ describe('Nova Scotia school program', () => {
     }
   });
 
-  it('follows the CSAP programs for 1re to 3e annee', () => {
+  it('follows the Canadian program for 1re to 3e annee, the same as in English', () => {
     setLang('fr');
-    // No money in the French program, no cm or m before 3e.
-    for (const g of [1, 2, 3] as Grade[]) expect(mathTopicsForGrade(g, 'fr')).not.toContain('e-money');
+    // Money starts in 3e (like grade 3 in English), no cm or m before 3e.
+    for (const g of [1, 2] as Grade[]) expect(mathTopicsForGrade(g, 'fr')).not.toContain('e-money');
+    expect(mathTopicsForGrade(3, 'fr')).toContain('e-money');
     expect(mathTopicsForGrade(2, 'fr')).not.toContain('e-measure');
-    expect(ladderFor('fr-mesure', 'fr').flatMap((s) => s.topics)).not.toContain('e-money');
+    expect(ladderFor('fr-mesure', 'fr').filter((s) => s.g < 3).flatMap((s) => s.topics)).not.toContain('e-money');
     for (let i = 0; i < 300; i++) {
       // 1re: comparing numbers up to 20.
       const c = makeMathQuestion('e-compare', 1);
@@ -99,8 +100,10 @@ describe('Nova Scotia school program', () => {
   it('uses metric units and the right names', () => {
     setLang('en');
     expect(getUnits()).toBe('metric');
-    expect(regionName('ns', 'en')).toBe('Nova Scotia');
-    expect(regionName('ns', 'fr')).toBe('Nouvelle-Écosse');
-    expect(regionName('home', 'fr')).toBe('Québec');
+    expect(countryName('ca')).toBe('Canada');
+    expect(countryName('us')).toBe('United States');
+    setLang('fr');
+    expect(countryName('us')).toBe('États-Unis');
+    setLang('en');
   });
 });

@@ -2038,6 +2038,10 @@ export class BattleScene extends Phaser.Scene {
       this.mageMove(sk.anim, aim, target, onHit);
       return;
     }
+    if (sk.anim === 'titan' || sk.anim === 'arcanestorm' || sk.anim === 'pierce' || sk.anim === 'wings' || sk.anim === 'wyrm' || sk.anim === 'quake' || sk.anim === 'cataclysm') {
+      this.epicMove(sk.anim, aim, target, onHit);
+      return;
+    }
     if (sk.anim === 'charge' || sk.anim === 'whirlwind' || sk.anim === 'rain' || sk.anim === 'icetrap' || sk.anim === 'explosive' || sk.anim === 'shield' || sk.anim === 'divinestorm' || sk.anim === 'barrage') {
       this.bonusMove(sk.anim, sk.fx, aim, target, onHit);
       return;
@@ -3037,6 +3041,221 @@ export class BattleScene extends Phaser.Scene {
                 if (++landed === foes.length * per) onHit();
               },
             });
+          }
+        });
+        break;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ level 29 spells
+
+  /** A screen-wide tint that fades in and out (the sky darkens for a big spell). */
+  private skyTint(color: number, alpha: number, hold: number) {
+    const r = this.add.rectangle(0, 0, W, H, color, 1).setOrigin(0).setAlpha(0).setDepth(140);
+    this.tweens.add({ targets: r, alpha, duration: 220, yoyo: true, hold, onComplete: () => r.destroy() });
+  }
+
+  /** Rocks tumbling from the sky onto (x, y). */
+  private fallingRock(x: number, y: number, delay: number, onLand?: () => void) {
+    this.time.delayedCall(delay, () =>
+      this.monsterShot('fx_rock', x + Phaser.Math.Between(-60, 60), -40, x, y, 380, () => {
+        playFx(this, 'fx_dust', x, y + 10, { scale: FX_SCALE * 0.9, depth: 168 });
+        onLand?.();
+      }, { spin: true, scale: FX_SCALE * Phaser.Math.FloatBetween(0.9, 1.3) }),
+    );
+  }
+
+  /** The big level-29 spells: each class's grand finale move. */
+  private epicMove(kind: 'titan' | 'arcanestorm' | 'pierce' | 'wings' | 'wyrm' | 'quake' | 'cataclysm', aim: Foe, target: Foe | null, onHit: () => void) {
+    const foes = target ? [target] : this.alive();
+    const hx = this.hero.x - 34;
+    const hy = this.hero.y - 14;
+    const cx = foes.reduce((n, f) => n + f.sprite.x, 0) / foes.length;
+    const cy = foes.reduce((n, f) => n + f.sprite.y, 0) / foes.length;
+    const cam = this.cameras.main;
+    let landed = 0;
+    const land = (total: number) => () => {
+      if (++landed === total) onHit();
+    };
+    switch (kind) {
+      case 'titan': {
+        // Leap off the top of the screen, crash down among the enemies, then rocks rain down.
+        this.tweens.add({ targets: this.hero, y: -120, x: this.hero.x - 60, duration: 320, ease: 'Quad.Out' });
+        this.time.delayedCall(520, () => {
+          this.hero.setPosition(cx + 90, -120);
+          this.tweens.add({
+            targets: this.hero,
+            y: cy,
+            duration: 220,
+            ease: 'Quad.In',
+            onComplete: () => {
+              cam.shake(450, 0.03);
+              cameraPunch(this, 1.08, 110);
+              this.ring(cx + 60, cy + 30, 0xffd0a0, 320, 10, 500);
+              playFx(this, 'fx_dust', cx + 60, cy + 30, { scale: FX_SCALE * 2, depth: 168 });
+              const done = land(foes.length * 2);
+              foes.forEach((f, i) => {
+                this.fallingRock(f.sprite.x, f.sprite.y, 150 + i * 90, done);
+                this.fallingRock(f.sprite.x, f.sprite.y, 330 + i * 90, done);
+              });
+              this.time.delayedCall(700, () => this.goHome(0));
+            },
+          });
+        });
+        break;
+      }
+      case 'arcanestorm': {
+        // A swirling portal opens above the enemies and pours magic bolts on them.
+        this.castPose(() => {});
+        this.skyTint(0x2a0a4a, 0.45, 1300);
+        const px = cx;
+        const py = 70;
+        playFx(this, 'fx_big_arcane', px, py, { scale: FX_SCALE * 0.9, depth: 166 });
+        this.ring(px, py, 0xc080ff, 200, 6, 600);
+        this.time.delayedCall(400, () => playFx(this, 'fx_big_arcane', px, py, { scale: FX_SCALE * 0.9, depth: 166 }));
+        const per = 4;
+        const done = land(foes.length * per);
+        foes.forEach((f, i) => {
+          for (let k = 0; k < per; k++) {
+            const x = f.sprite.x + Phaser.Math.Between(-25, 25);
+            const y = f.sprite.y + Phaser.Math.Between(-20, 15);
+            this.time.delayedCall(300 + k * 160 + i * 60, () => {
+              if (!flyBolt(this, 'arcane', px + Phaser.Math.Between(-40, 40), py, x, y, 300, () => {
+                playFx(this, 'fx_arcane_boom', x, y, { scale: FX_SCALE * 0.6, depth: 168 });
+                done();
+              })) done();
+            });
+          }
+        });
+        break;
+      }
+      case 'pierce': {
+        // Draw back, glowing, then arrows so fast they leave streaks of light.
+        this.sparkle(this.hero, 0xe8ffc8, 20);
+        this.drawBow(380, () => {
+          const done = land(foes.length);
+          foes.forEach((f, i) =>
+            this.time.delayedCall(i * 110, () => {
+              const ang = Phaser.Math.Angle.Between(hx, hy, f.sprite.x, f.sprite.y);
+              // The streak carries on past the enemy, off the screen.
+              const ex = f.sprite.x + Math.cos(ang) * 500;
+              const ey = f.sprite.y + Math.sin(ang) * 500;
+              const g = this.add.graphics().setDepth(167).setBlendMode('ADD');
+              g.lineStyle(14, 0x9aff6a, 0.5).lineBetween(hx, hy, ex, ey);
+              g.lineStyle(5, 0xffffff, 1).lineBetween(hx, hy, ex, ey);
+              this.tweens.add({ targets: g, alpha: 0, duration: 380, onComplete: () => g.destroy() });
+              playFx(this, 'fx_hit', f.sprite.x, f.sprite.y - 6, { scale: FX_SCALE * 1.6, depth: 169, tint: 0xe8ffc8 });
+              this.knock(f.sprite, f.home.x, true);
+              cam.shake(90, 0.008);
+              done();
+            }),
+          );
+        });
+        break;
+      }
+      case 'wings': {
+        // Rise up on wings of light, then golden beams strike from the sky.
+        const wing = (side: number) => {
+          // Three feathers fanning out on each side.
+          const ws = [0, 1, 2].map((k) => this.add.ellipse(this.hero.x + side * (38 + k * 16), this.hero.y - 34 + k * 14, 26, 96 - k * 18, 0xfff0a0, 0.5 - k * 0.1)
+            .setDepth(8).setBlendMode('ADD').setScale(0.1).setAngle(side * (40 + k * 22)));
+          return ws;
+        };
+        const wings = [...wing(1), ...wing(-1)];
+        this.tweens.add({ targets: wings, scale: 1, duration: 300, ease: 'Back.Out' });
+        this.tweens.add({ targets: [this.hero, ...wings], y: '-=40', duration: 300, ease: 'Quad.Out' });
+        playFx(this, 'fx_big_holy', this.hero.x, this.hero.y - 60, { scale: FX_SCALE * 0.8, depth: 9 });
+        cam.flash(160, 255, 240, 180, false);
+        const done = land(foes.length);
+        foes.forEach((f, i) =>
+          this.time.delayedCall(450 + i * 140, () => {
+            const beam = this.add.rectangle(f.sprite.x, 0, 56, f.sprite.y + 20, 0xfff0a0, 0.85).setOrigin(0.5, 0).setDepth(166).setBlendMode('ADD');
+            const core = this.add.rectangle(f.sprite.x, 0, 18, f.sprite.y + 20, 0xffffff, 1).setOrigin(0.5, 0).setDepth(167).setBlendMode('ADD');
+            this.tweens.add({ targets: [beam, core], scaleX: 0, alpha: 0, duration: 450, delay: 120, onComplete: () => { beam.destroy(); core.destroy(); } });
+            playFx(this, 'fx_holy_boom', f.sprite.x, f.sprite.y, { scale: FX_SCALE * 1.3, depth: 168 });
+            cam.shake(100, 0.01);
+            done();
+          }),
+        );
+        this.time.delayedCall(500 + foes.length * 140 + 300, () => {
+          this.tweens.add({ targets: wings, alpha: 0, scale: 1.3, duration: 300, onComplete: () => wings.forEach((w) => w.destroy()) });
+          this.tweens.add({ targets: this.hero, y: this.heroHome.y, duration: 300, ease: 'Quad.In' });
+        });
+        break;
+      }
+      case 'wyrm': {
+        // A ghostly frost dragon swoops overhead and breathes ice across the enemies.
+        this.castPose(() => {});
+        this.skyTint(0x0a2a4a, 0.4, 1300);
+        const wyrm = this.add.image(W + 120, 40, 'boss_dragon').setScale(5).setTint(0x9ad8ff).setAlpha(0.65).setDepth(150).setBlendMode('ADD');
+        this.tweens.add({ targets: wyrm, x: -200, duration: 1700, ease: 'Sine.InOut', onComplete: () => wyrm.destroy() });
+        this.tweens.add({ targets: wyrm, y: 90, duration: 850, yoyo: true, ease: 'Sine.InOut' });
+        const shots = 16;
+        const done = land(shots);
+        for (let k = 0; k < shots; k++) {
+          this.time.delayedCall(300 + k * 55, () => {
+            const f = foes[k % foes.length];
+            const x = f.sprite.x + Phaser.Math.Between(-30, 30);
+            const y = f.sprite.y + Phaser.Math.Between(-25, 20);
+            if (!flyBolt(this, 'frost', wyrm.x - 60, wyrm.y + 30, x, y, 280, () => {
+              if (k % 3 === 0) playFx(this, 'fx_frost_boom', x, y, { scale: FX_SCALE * 0.7, depth: 168 });
+              f.sprite.setTint(0x9ad8ff);
+              this.time.delayedCall(800, () => f.sprite.clearTint());
+              done();
+            }, FX_SCALE * 0.8)) done();
+          });
+        }
+        break;
+      }
+      case 'quake': {
+        // Stomp: the ground shakes, cracks open under the enemies and tosses them up.
+        this.tweens.add({ targets: this.hero, y: this.heroHome.y - 50, duration: 200, yoyo: true, ease: 'Quad.Out' });
+        this.time.delayedCall(400, () => {
+          cam.shake(900, 0.022);
+          const done = land(foes.length);
+          foes.forEach((f, i) =>
+            this.time.delayedCall(i * 120, () => {
+              const g = this.add.graphics().setDepth(4);
+              g.lineStyle(5, 0x2a1a10, 1);
+              let x = f.sprite.x - 70;
+              const y = f.sprite.y + 55;
+              g.beginPath();
+              g.moveTo(x, y);
+              while (x < f.sprite.x + 70) {
+                x += Phaser.Math.Between(10, 20);
+                g.lineTo(x, y + Phaser.Math.Between(-8, 8));
+              }
+              g.strokePath();
+              this.tweens.add({ targets: g, alpha: 0, delay: 900, duration: 400, onComplete: () => g.destroy() });
+              playFx(this, 'fx_dust', f.sprite.x, y - 10, { scale: FX_SCALE * 1.4, depth: 168 });
+              playFx(this, 'fx_nature_boom', f.sprite.x, y - 20, { scale: FX_SCALE * 1.1, depth: 168 });
+              this.tweens.add({ targets: f.sprite, y: f.home.y - 50, duration: 200, yoyo: true, ease: 'Quad.Out' });
+              this.fallingRock(f.sprite.x, f.sprite.y, 200);
+              this.time.delayedCall(300, done);
+            }),
+          );
+        });
+        break;
+      }
+      case 'cataclysm': {
+        // The sky turns green and burning meteors crash onto every enemy.
+        this.castPose(() => {});
+        this.skyTint(0x0a3a0a, 0.5, 1500);
+        const per = 2;
+        const done = land(foes.length * per);
+        foes.forEach((f, i) => {
+          for (let k = 0; k < per; k++) {
+            const x = f.sprite.x + (k ? 20 : -15);
+            const y = f.sprite.y + (k ? 10 : -5);
+            this.time.delayedCall(300 + i * 150 + k * 280, () =>
+              this.monsterShot('fx_meteor', x + 260, -60, x, y, 460, () => {
+                playFx(this, 'fx_fel_boom', x, y, { scale: FX_SCALE * 1.4, depth: 168 });
+                this.felFlames(x, y + 40, 60, 5, 167);
+                cam.shake(160, 0.014);
+                done();
+              }, { scale: FX_SCALE * 0.9, tint: 0x7aff5a }),
+            );
           }
         });
         break;

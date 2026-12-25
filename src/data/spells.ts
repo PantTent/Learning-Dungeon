@@ -1,5 +1,5 @@
 // Every class's spell list. A new spell (or a stronger rank of one) unlocks
-// every 2 levels; the hero picks 3 to bring into battle (plus the free basic
+// every 2 levels up to 19, then big spells at 21, 25 and 29; the hero picks 3 to bring into battle (plus the free basic
 // attack). Stronger spells cost much more mana.
 import type { ClassDef, Fx, PowerDef, SkillDef } from './classes';
 
@@ -39,6 +39,9 @@ export const SPELL_LISTS: Record<string, SkillDef[]> = {
     s('cleave3', 'Cleave III', 15, 'aoe', 1.05, 'slash', 'A whirlwind cleave.', { melee: true, anim: 'cleave' }),
     s('stormstrike', 'Storm Strike', 17, 'damage', 2.4, 'lightning', 'A sword strike charged with lightning.', { melee: true, anim: 'storm' }),
     s('execute2', 'Execute II', 19, 'damage', 2.8, 'slash', 'The biggest hit a warrior can land.', { melee: true, anim: 'execute' }),
+    s('bladestorm', 'Bladestorm', 21, 'aoe', 1.55, 'slash', 'A storm of sword spins hits ALL enemies.', { melee: true, anim: 'whirlwind' }),
+    s('thundercharge', 'Thunder Charge', 25, 'stun', 2.4, 'lightning', 'Charge in with thunder and stun an enemy.', { melee: true, anim: 'charge' }),
+    s('titan', "Titan's Fall", 29, 'aoe', 1.95, 'slash', 'Leap to the sky and crash down. Rocks fall on ALL enemies!', { anim: 'titan' }),
   ],
   mage: [
     s('firebolt', 'Firebolt', 1, 'damage', 1, 'fire', 'Throw a bolt of fire.'),
@@ -52,6 +55,9 @@ export const SPELL_LISTS: Record<string, SkillDef[]> = {
     s('thunderbolt', 'Thunderbolt', 15, 'damage', 2.1, 'lightning', 'A huge bolt of lightning from the sky.', { anim: 'thunderbolt' }),
     s('arcaneblast', 'Arcane Blast', 17, 'damage', 2.6, 'arcane', 'A massive blast of pure magic.', { anim: 'orb' }),
     s('blizzard2', 'Blizzard II', 19, 'aoe', 1.45, 'frost', 'A huge blizzard. Might freeze them!', { stunChance: 0.4, anim: 'snow' }),
+    s('pyroblast', 'Pyroblast', 21, 'damage', 3.2, 'fire', 'A giant ball of fire as big as a house.', { anim: 'orb' }),
+    s('frozenorb', 'Frozen Orb', 25, 'aoe', 1.65, 'frost', 'A spinning orb of ice hits ALL enemies. Might freeze them!', { stunChance: 0.35, anim: 'snow' }),
+    s('arcanestorm', 'Arcane Storm', 29, 'aoe', 1.95, 'arcane', 'Open a magic portal: bolts of pure magic rain on ALL enemies.', { anim: 'arcanestorm' }),
   ],
   ranger: [
     s('shoot', 'Shoot', 1, 'damage', 1, 'arrow', 'Fire an arrow.'),
@@ -66,6 +72,9 @@ export const SPELL_LISTS: Record<string, SkillDef[]> = {
     s('concuss2', 'Concussive Shot II', 15, 'stun', 1.7, 'arrow', 'A heavy stunning shot.', { anim: 'concuss' }),
     s('thornvolley', 'Thorn Volley', 17, 'aoe', 1.3, 'nature', 'Thorny arrows rain on ALL enemies.', { anim: 'thornvolley' }),
     s('aimed3', 'Aimed Shot II', 19, 'damage', 2.8, 'arrow', 'The perfect shot.', { anim: 'aimed' }),
+    s('firearrows', 'Fire Arrows', 21, 'aoe', 1.55, 'fire', 'Flaming arrows rain down on ALL enemies.', { anim: 'rain' }),
+    s('frostarrow', 'Frost Arrow', 25, 'stun', 2.3, 'frost', 'An icy arrow that freezes an enemy for a turn.', { anim: 'icetrap' }),
+    s('pierce', 'Piercing Shot', 29, 'aoe', 1.95, 'arrow', 'Arrows so fast they leave a streak of light. Hits ALL enemies!', { anim: 'pierce' }),
   ],
   paladin: [
     s('crusader', 'Crusader Strike', 1, 'damage', 1, 'holy', 'A strike blessed with light.', { melee: true, anim: 'crusader' }),
@@ -80,6 +89,9 @@ export const SPELL_LISTS: Record<string, SkillDef[]> = {
     s('flamestrike', 'Flame Strike', 15, 'aoe', 1.15, 'fire', 'A pillar of fire hits ALL enemies.', { anim: 'flamestrike' }),
     s('holylight3', 'Holy Light III', 17, 'heal', 0.7, 'heal', 'A huge heal.', { anim: 'holylight' }),
     s('hammer2', 'Hammer of Wrath', 19, 'damage', 2.7, 'holy', 'A giant glowing holy hammer.', { anim: 'hammerthrow' }),
+    s('holywrath', 'Holy Wrath', 21, 'aoe', 1.55, 'holy', 'Orbs of light hit ALL enemies.', { anim: 'divinestorm' }),
+    s('layonhands', 'Lay on Hands', 25, 'heal', 0.85, 'heal', 'A giant heal of pure light.', { anim: 'holylight' }),
+    s('wings', 'Wings of Light', 29, 'aoe', 1.95, 'holy', 'Grow wings of light. Beams from the sky hit ALL enemies!', { anim: 'wings' }),
   ],
   necromancer: [
     s('shadowbolt', 'Shadow Bolt', 1, 'damage', 1, 'shadow', 'A bolt of shadow.'),
@@ -94,6 +106,9 @@ export const SPELL_LISTS: Record<string, SkillDef[]> = {
     s('gravefrost', 'Grave Frost', 15, 'aoe', 1.15, 'frost', 'A freezing storm on ALL enemies. Might freeze them!', { stunChance: 0.3, anim: 'gravefrost' }),
     s('lance2', 'Shadow Lance', 17, 'damage', 2.4, 'shadow', 'A huge spear of darkness.', { anim: 'lance' }),
     s('raise3', 'Raise Skeleton III', 19, 'summon', 1.1, 'shadow', 'A skeleton champion.', { anim: 'raise' }),
+    s('deathcoil', 'Death Coil', 21, 'damage', 3.2, 'shadow', 'A swirl of dark magic hits an enemy hard.', { anim: 'barrage' }),
+    s('bonestorm', 'Bone Storm', 25, 'aoe', 1.65, 'shadow', 'Giant bone spikes burst up under ALL enemies.', { anim: 'bonespikes' }),
+    s('frostwyrm', 'Frost Wyrm', 29, 'aoe', 1.95, 'frost', 'A ghost dragon breathes ice on ALL enemies. Might freeze them!', { stunChance: 0.3, anim: 'wyrm' }),
   ],
   druid: [
     s('wrath', 'Wrath', 1, 'damage', 1, 'nature', 'A blast of nature energy.'),
@@ -108,6 +123,9 @@ export const SPELL_LISTS: Record<string, SkillDef[]> = {
     s('entangle2', 'Entangle II', 15, 'stun', 1.7, 'nature', 'Huge vines that crush and hold.', { anim: 'entangle' }),
     s('starsurge', 'Starsurge', 17, 'aoe', 1.3, 'arcane', 'Falling stars hit ALL enemies.', { anim: 'starsurge' }),
     s('rejuv3', 'Rejuvenate III', 19, 'heal', 0.75, 'heal', 'A huge heal from the forest.', { anim: 'rejuv' }),
+    s('starfire', 'Starfire', 21, 'damage', 3.2, 'arcane', 'A blazing beam of starlight.', { anim: 'moonfire' }),
+    s('tranquility', 'Tranquility', 25, 'heal', 0.85, 'heal', 'The whole forest heals you.', { anim: 'rejuv' }),
+    s('quake', 'Earthquake', 29, 'aoe', 1.95, 'nature', 'The ground shakes and cracks under ALL enemies. Might stun them!', { stunChance: 0.3, anim: 'quake' }),
   ],
   demonologist: [
     s('felbolt', 'Fel Bolt', 1, 'damage', 1, 'fel', 'A bolt of green fire.'),
@@ -122,6 +140,9 @@ export const SPELL_LISTS: Record<string, SkillDef[]> = {
     s('shadowfury', 'Shadowfury', 15, 'aoe', 1.2, 'shadow', 'Shadows blast ALL enemies. Might stun them!', { stunChance: 0.25, anim: 'shadowfury' }),
     s('hellfire3', 'Hellfire III', 17, 'aoe', 1.4, 'fel', 'A firestorm on ALL enemies.', { anim: 'hellfire' }),
     s('imp3', 'Summon Imp III', 19, 'summon', 1.15, 'fel', 'An imp lord!', { anim: 'imp' }),
+    s('shadowvolley', 'Shadow Volley', 21, 'aoe', 1.55, 'shadow', 'A swarm of shadow bolts hits ALL enemies.', { anim: 'barrage' }),
+    s('demonfire', 'Demonfire', 25, 'damage', 3.3, 'fel', 'A huge bolt of wild green fire.', { anim: 'chaos' }),
+    s('cataclysm', 'Cataclysm', 29, 'aoe', 2.0, 'fel', 'Green meteors crash down on ALL enemies!', { anim: 'cataclysm' }),
   ],
 };
 

@@ -5,7 +5,7 @@ import type { Difficulty, Question } from './types';
 const N = 200;
 const nums = (s: string) => (s.match(/\d+/g) ?? []).map(Number);
 const SHAPE_SIDES: Record<string, number> = { tri: 3, sq: 4, rect: 4, pent: 5, hex: 6, oct: 8, circle: 0 };
-const TIME_FACTS: Record<string, number> = { mh: 60, mhalf: 30, mq: 15, dw: 7, my: 12, hd: 24 };
+const TIME_FACTS: Record<string, number> = { mh: 60, mhalf: 30, mq: 15, dw: 7, my: 12, hd: 24, sm: 60 };
 
 /** Recompute the right answer from the question key. */
 function expected(topic: string, key: string, lang: Lang): string {
@@ -135,7 +135,7 @@ function checkQuestion(q: Question, topic: string, lang: Lang) {
   }
 }
 
-describe('early math generators (Quebec 1re-3e annee)', () => {
+describe('early math generators (1re-3e annee)', () => {
   afterAll(() => setLang('en'));
 
   it('every topic has a label in both languages and a generator', () => {
@@ -226,7 +226,7 @@ describe('early math generators (Quebec 1re-3e annee)', () => {
       let saw1000 = false;
       for (let i = 0; i < 400; i++) {
         const q = makeEarlyQuestion('e-measure', 3);
-        if (q.id === 'm:e-measure:kmm') {
+        if (q.id.startsWith('m:e-measure:gkg')) {
           saw1000 = true;
           expect(q.explanation).toMatch(/1[\u00a0 ]000/);
         }

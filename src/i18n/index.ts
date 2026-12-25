@@ -42,61 +42,57 @@ export function setLang(l: Lang): void {
   }
 }
 
-/** Measuring units in the questions: inches and miles, or centimeters and kilometers. */
-export type Units = 'imperial' | 'metric';
-const UNITS_KEY = 'learning-dungeon.units';
-let units: Units | null = null;
-try {
-  const saved = globalThis.localStorage?.getItem(UNITS_KEY);
-  if (saved === 'imperial' || saved === 'metric') units = saved;
-} catch {
-  /* storage blocked */
-}
-
-/** Until someone picks, English uses US units; French and Nova Scotia use metric. */
-export function getUnits(): Units {
-  return units ?? (lang === 'fr' || region === 'ns' ? 'metric' : 'imperial');
-}
-
-export function setUnits(u: Units): void {
-  units = u;
-  try {
-    globalThis.localStorage?.setItem(UNITS_KEY, u);
-  } catch {
-    /* storage blocked */
-  }
-}
-
 /**
- * Whose school program the questions follow. "home" is Massachusetts in
- * English and Quebec in French; "ns" is Nova Scotia in either language.
+ * Where the child lives. The country picks the measuring units and the
+ * school program: the United States uses inches, miles and pounds and follows
+ * the Massachusetts frameworks (Common Core, among the strongest in the US);
+ * Canada uses metric and follows the common program most provinces share
+ * (the Western and Atlantic framework), in English or French.
  */
-export type Region = 'home' | 'ns';
-const REGION_KEY = 'learning-dungeon.region';
-let region: Region = 'home';
+export type Country = 'us' | 'ca';
+
+export const COUNTRIES: { id: Country; name: string; langs: Lang[] }[] = [
+  { id: 'us', name: 'United States', langs: ['en'] },
+  { id: 'ca', name: 'Canada', langs: ['en', 'fr'] },
+];
+
+const COUNTRY_KEY = 'learning-dungeon.country';
+let country: Country = 'us';
 try {
-  if (globalThis.localStorage?.getItem(REGION_KEY) === 'ns') region = 'ns';
+  const saved = globalThis.localStorage?.getItem(COUNTRY_KEY);
+  if (saved === 'us' || saved === 'ca') country = saved;
+  // Older saves: a Nova Scotia school meant Canada.
+  else if (globalThis.localStorage?.getItem('learning-dungeon.region') === 'ns') country = 'ca';
 } catch {
   /* storage blocked */
 }
 
-export function getRegion(): Region {
-  return region;
+/** French is only offered in Canada, so French always means Canada. */
+export function getCountry(): Country {
+  return lang === 'fr' ? 'ca' : country;
 }
 
-export function setRegion(r: Region): void {
-  region = r;
+/** Pick a country; switches to its first language if the current one is not spoken there. */
+export function setCountry(c: Country): void {
+  country = c;
+  if (!COUNTRIES.find((x) => x.id === c)!.langs.includes(lang)) setLang(COUNTRIES.find((x) => x.id === c)!.langs[0]);
   try {
-    globalThis.localStorage?.setItem(REGION_KEY, r);
+    globalThis.localStorage?.setItem(COUNTRY_KEY, c);
   } catch {
     /* storage blocked */
   }
 }
 
-/** "Massachusetts", "Québec" or "Nova Scotia" / "Nouvelle-Écosse". */
-export function regionName(r: Region = region, l: Lang = lang): string {
-  if (r === 'ns') return l === 'fr' ? 'Nouvelle-Écosse' : 'Nova Scotia';
-  return l === 'fr' ? 'Québec' : 'Massachusetts';
+/** "United States" / "États-Unis", "Canada". */
+export function countryName(c: Country = getCountry()): string {
+  return tr(COUNTRIES.find((x) => x.id === c)!.name);
+}
+
+/** Measuring units in the questions: inches, miles and pounds in the US, metric in Canada. */
+export type Units = 'imperial' | 'metric';
+
+export function getUnits(): Units {
+  return getCountry() === 'ca' ? 'metric' : 'imperial';
 }
 
 export function speechLang(): string {

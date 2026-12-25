@@ -7,7 +7,7 @@ import { getLang, tr } from '../i18n';
 import { isDevCode } from '../state/profile';
 import { openKeyboard } from '../ui/keyboard';
 import { parentGate } from '../ui/parentGate';
-import { C, H, W, button, langButton, regionButton, unitsButton, panel, soundButton, sprite, toast, txt } from '../ui/widgets';
+import { C, H, W, button, langButton, panel, soundButton, sprite, toast, txt } from '../ui/widgets';
 import { menuBackground } from './TitleScene';
 import { animal } from '../animal/data';
 import { loadAnimals } from '../animal/state';
@@ -44,8 +44,6 @@ export class HubScene extends Phaser.Scene {
     const timerLabel = !pt.on ? tr('Play timer') : isLocked(pt) ? tr('Time is up') : `⏱ ${clockText(pt.leftMs)}`;
     button(this, W - 76, 104, 130, 32, timerLabel, () => this.timerSettings(), { size: 14, color: pt.on ? (isLocked(pt) ? 0x8a3a3a : 0x2e5a7a) : 0x3a3450 });
     langButton(this, 104, 24, 188, 34, () => this.scene.restart());
-    unitsButton(this, 104, 62, 188, 32);
-    regionButton(this, 104, 98, 188, 32, () => this.scene.restart());
     const title = txt(this, W / 2, 70, tr('Pick a game!'), 44, '#ffd24a').setOrigin(0.5);
     title.setStroke('#5a2a00', 8);
     txt(this, W / 2, 112, tr('Every game is free to try!'), 19, C.dim).setOrigin(0.5);

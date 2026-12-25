@@ -16,10 +16,14 @@ const FX_COLOR: Record<Fx, number> = {
   shadow: 0x4a2a7a, nature: 0x2f7a3a, fel: 0x2f8a2a, heal: 0x2a8a5a, lightning: 0x2a5ac0,
 };
 
+const PER_PAGE = 9;
+
 /** Pick which 3 spells to bring into battle. */
 export class SpellbookScene extends Phaser.Scene {
   private onClose?: () => void;
   private layer?: Phaser.GameObjects.Container;
+  /** Spells show 9 to a page. */
+  private page = 0;
 
   constructor() {
     super('Spells');
@@ -27,6 +31,7 @@ export class SpellbookScene extends Phaser.Scene {
 
   create(data: { onClose?: () => void }) {
     this.onClose = data.onClose;
+    this.page = 0;
     this.add.rectangle(0, 0, W, H, 0, 0.75).setOrigin(0).setInteractive();
     this.draw();
   }
@@ -75,12 +80,29 @@ export class SpellbookScene extends Phaser.Scene {
     // The ultimate is a surprise: any of the class's ultimates, at random.
     const all = classPowers(cls);
     c.add(txt(this, W / 2, 452, `\u2605 ${tr('Ultimate: a surprise every time!')} \u2605`, 22, '#ffd24a').setOrigin(0.5));
-    c.add(txt(this, W / 2, 482, tr('It can be: {list}', { list: all.map((x) => tr(x.name)).join(', ') }), 14, C.dim, { align: 'center', wordWrap: { width: W - 80 } }).setOrigin(0.5));
+    const fams = families(list);
+    const pages = Math.ceil(fams.length / PER_PAGE);
+    this.page = Math.min(this.page, pages - 1);
+    c.add(txt(this, W / 2, 482, tr('It can be: {list}', { list: all.map((x) => tr(x.name)).join(', ') }), 14, C.dim, { align: 'center', wordWrap: { width: pages > 1 ? W - 340 : W - 80 } }).setOrigin(0.5));
+    if (pages > 1) {
+      // Page buttons; "More spells" turns orange when the next page has spells you can use.
+      const ready = (pg: number) => fams.slice(pg * PER_PAGE, (pg + 1) * PER_PAGE).some((f) => bestRank(f, p.level));
+      const turn = (d: number) => {
+        this.page = (this.page + d + pages) % pages;
+        sfx('click');
+        this.draw();
+      };
+      if (this.page > 0) c.add(button(this, 110, 470, 160, 40, `\u25c0 ${tr('Back')}`, () => turn(-1), { size: 16, color: 0x4a3a7a }));
+      if (this.page < pages - 1) {
+        c.add(button(this, W - 110, 470, 160, 40, `${tr('More spells')} \u25b6`, () => turn(1), { size: 16, color: ready(this.page + 1) ? 0x8a5a1a : 0x4a3a7a }));
+      }
+      c.add(txt(this, W / 2, 512, tr('Page {n} of {m}', { n: this.page + 1, m: pages }), 12, C.dim).setOrigin(0.5));
+    }
 
     // Every spell once, at its best rank. All cards are the same size.
     const CW = 284;
     const CH = 94;
-    families(list).forEach((fam, i) => {
+    fams.slice(this.page * PER_PAGE, (this.page + 1) * PER_PAGE).forEach((fam, i) => {
       const x = 36 + (i % 3) * 300;
       const y = 146 + Math.floor(i / 3) * 100;
       const best = bestRank(fam, p.level);

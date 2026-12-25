@@ -31,7 +31,7 @@ export class CreateScene extends Phaser.Scene {
     playMusic('title');
     this.cards = [];
     this.gradeButtons = [];
-    // A new language means new grades (Quebec 1re-3e vs. Massachusetts 3-5).
+    // A new language means new grades (1re-6e in French, 1-5 in English).
     this.grade = defaultGrade();
     menuBackground(this);
     txt(this, W / 2, 30, tr('Choose your hero!'), 34, '#ffd24a').setOrigin(0.5);

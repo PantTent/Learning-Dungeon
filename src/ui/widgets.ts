@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { cycleSoundMode, sfx, soundModeLabel } from '../audio/audio';
-import { LANGS, fmtNum, getLang, getRegion, getUnits, regionName, setLang, setRegion, setUnits, tr } from '../i18n';
+import { COUNTRIES, LANGS, countryName, fmtNum, getCountry, getLang, getUnits, setCountry, setLang, tr, type Country } from '../i18n';
 
 export const W = 960;
 export const H = 540;
@@ -186,32 +186,90 @@ export function soundButton(scene: Phaser.Scene, x: number, y: number, w = 120, 
   return b;
 }
 
-/** "Units: inches & miles" / "Units: cm & km" toggle for measuring questions. */
-export function unitsButton(scene: Phaser.Scene, x: number, y: number, w: number, h: number): Button {
-  const label = () => (getUnits() === 'imperial' ? tr('Units: inches & miles') : tr('Units: cm & km'));
-  const b = button(scene, x, y, w, h, label(), () => {
-    setUnits(getUnits() === 'imperial' ? 'metric' : 'imperial');
-    b.label.setText(label());
-  }, { size: 14, color: 0x2e5a7a });
-  return b;
+/** A little flag drawn with shapes, centred on (x, y), 72 x 44. */
+function flag(scene: Phaser.Scene, x: number, y: number, c: Country): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics();
+  const w = 72;
+  const h = 44;
+  const l = x - w / 2;
+  const t = y - h / 2;
+  if (c === 'us') {
+    for (let i = 0; i < 13; i++) g.fillStyle(i % 2 ? 0xffffff : 0xc8202e, 1).fillRect(l, t + (i * h) / 13, w, h / 13 + 0.5);
+    g.fillStyle(0x2a3a8a, 1).fillRect(l, t, 30, (h * 7) / 13);
+    g.fillStyle(0xffffff, 1);
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 5; k++) g.fillRect(l + 3 + k * 5.5 + (r % 2) * 2.5, t + 3 + r * 5.5, 1.6, 1.6);
+  } else {
+    g.fillStyle(0xd8202e, 1).fillRect(l, t, w, h);
+    g.fillStyle(0xffffff, 1).fillRect(l + 18, t, 36, h);
+    // The maple leaf.
+    const leaf = [[0, -1], [0.15, -0.62], [0.36, -0.74], [0.28, -0.28], [0.6, -0.5], [0.55, -0.28], [0.86, -0.34], [0.7, -0.04], [0.8, 0.06], [0.4, 0.3], [0.46, 0.46],
+      [0.06, 0.38], [0.06, 0.82], [-0.06, 0.82], [-0.06, 0.38], [-0.46, 0.46], [-0.4, 0.3], [-0.8, 0.06], [-0.7, -0.04], [-0.86, -0.34], [-0.55, -0.28], [-0.6, -0.5],
+      [-0.28, -0.28], [-0.36, -0.74], [-0.15, -0.62]];
+    g.fillStyle(0xd8202e, 1).fillPoints(leaf.map(([a, b]) => new Phaser.Math.Vector2(x + a * 15, y + b * 15)), true);
+  }
+  g.lineStyle(2, 0x0b0812, 1).strokeRect(l, t, w, h);
+  return g;
 }
 
-/** "School program: Massachusetts" / "Nova Scotia" toggle (Québec / Nouvelle-Écosse in French). */
-export function regionButton(scene: Phaser.Scene, x: number, y: number, w: number, h: number, onChange?: () => void): Button {
-  const label = () => tr('School: {region}', { region: regionName() });
-  const b = button(scene, x, y, w, h, label(), () => {
-    setRegion(getRegion() === 'ns' ? 'home' : 'ns');
-    b.label.setText(label());
-    onChange?.();
-  }, { size: 14, color: 0x2e5a7a });
-  return b;
+/**
+ * "Where do you live?" window: pick the country (it sets the measuring units
+ * and the school program), then a language spoken there. `onChange` runs
+ * when something changed (most screens redraw themselves).
+ */
+export function openPlacePicker(scene: Phaser.Scene, onChange: () => void): void {
+  const before = `${getCountry()}:${getLang()}`;
+  const root = scene.add.container(0, 0).setDepth(7000).setScrollFactor(0);
+  root.add(scene.add.rectangle(0, 0, W, H, 0, 0.72).setOrigin(0).setInteractive());
+  const body = scene.add.container(0, 0);
+  root.add(body);
+  const px = W / 2 - 280;
+  const py = 46;
+  const pw = 560;
+  const ph = 448;
+  const draw = () => {
+    body.removeAll(true);
+    body.add(panel(scene, px, py, pw, ph, 0x1d2a3a, 0x5aa0d0));
+    body.add(txt(scene, W / 2, py + 16, tr('Where do you live?'), 26, '#ffd24a').setOrigin(0.5, 0));
+    COUNTRIES.forEach((c, i) => {
+      const x = W / 2 - 130 + i * 260;
+      const y = py + 128;
+      const on = getCountry() === c.id;
+      body.add(button(scene, x, y, 230, 112, '', () => {
+        setCountry(c.id);
+        sfx('click');
+        draw();
+      }, { color: on ? 0x2f7a4a : 0x2e3e5a }));
+      if (on) body.add(scene.add.graphics().lineStyle(4, C.gold, 1).strokeRoundedRect(x - 117, y - 58, 234, 116, 12));
+      body.add(flag(scene, x, y - 16, c.id));
+      body.add(txt(scene, x, y + 30, countryName(c.id), 20).setOrigin(0.5));
+    });
+    const langs = COUNTRIES.find((c) => c.id === getCountry())!.langs;
+    body.add(txt(scene, W / 2, py + 204, langs.length > 1 ? tr('Language') : tr('Language: {lang}', { lang: LANGS.find((l) => l.id === langs[0])!.label }), 17, C.dim).setOrigin(0.5, 0));
+    if (langs.length > 1) {
+      langs.forEach((l, i) => {
+        const x = W / 2 + (i - (langs.length - 1) / 2) * 200;
+        body.add(button(scene, x, py + 256, 180, 46, LANGS.find((o) => o.id === l)!.label, () => {
+          setLang(l);
+          sfx('click');
+          draw();
+        }, { size: 18, color: getLang() === l ? 0x2f7a4a : 0x2e3e5a }));
+      });
+    }
+    const units = getUnits() === 'imperial' ? tr('Units: inches, feet, miles and pounds') : tr('Units: centimetres, metres, kilometres and kilograms');
+    body.add(txt(scene, W / 2, py + 300, units, 15, '#bfe4ff').setOrigin(0.5, 0));
+    body.add(txt(scene, W / 2, py + 324, getCountry() === 'ca' ? tr('Questions follow what kids learn in each grade in Canada.') : tr('Questions follow what kids learn in each grade in the United States.'), 15, '#bfe4ff', { align: 'center', wordWrap: { width: pw - 40 } }).setOrigin(0.5, 0));
+    body.add(button(scene, W / 2, py + ph - 42, 170, 50, tr('Done'), () => {
+      root.destroy();
+      if (`${getCountry()}:${getLang()}` !== before) onChange();
+    }, { size: 20, color: 0x2f9a4a }));
+  };
+  draw();
 }
 
-/** "Language: English" / "Langue : Français" toggle. `onChange` re-renders the screen. */
+/** "Canada - Français" / "United States - English": opens the country and language window. `onChange` re-renders the screen. */
 export function langButton(scene: Phaser.Scene, x: number, y: number, w: number, h: number, onChange: () => void): Button {
-  const label = tr('Language: {lang}', { lang: LANGS.find((l) => l.id === getLang())!.label });
-  return button(scene, x, y, w, h, label, () => {
-    setLang(getLang() === 'fr' ? 'en' : 'fr');
-    onChange();
-  }, { size: 15, color: 0x2e5a7a });
+  const label = `${countryName()} \u00b7 ${LANGS.find((l) => l.id === getLang())!.label}`;
+  const b = button(scene, x, y, w, h, label, () => openPlacePicker(scene, onChange), { size: 15, color: 0x2e5a7a });
+  for (let size = 15; b.label.width > w - 12 && size >= 11; size--) b.label.setFontSize(size);
+  return b;
 }

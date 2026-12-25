@@ -2,12 +2,12 @@
 // "What do you want to practice?" screen, and the teacher lessons used for
 // reading questions (math questions carry their own step-by-step hints).
 import type { Difficulty, Subject } from './types';
-import { getLang, getRegion, type Lang } from '../i18n';
+import { getCountry, getLang, type Lang } from '../i18n';
 
 export type Grade = 1 | 2 | 3 | 4 | 5 | 6;
-/** English questions follow Massachusetts grades 1-5. */
+/** English questions cover grades 1-5 (US: Massachusetts frameworks; Canada: the common Canadian program). */
 export const GRADES: Grade[] = [1, 2, 3, 4, 5];
-/** French questions follow the Quebec (or Nova Scotia CSAP) programs, 1re to 6e annee. */
+/** French questions follow the common Canadian program, 1re to 6e annee. */
 export const GRADES_FR: Grade[] = [1, 2, 3, 4, 5, 6];
 
 export function gradesFor(lang: Lang = getLang()): Grade[] {
@@ -54,7 +54,7 @@ export const TOPIC_GROUPS: TopicGroup[] = [
   { id: 'spell', subject: 'reading', label: 'Spelling Test', topics: ['spell-words'] },
 ];
 
-/** Topic groups for the French (Quebec) questions. */
+/** Topic groups for the French questions. */
 export const TOPIC_GROUPS_FR: TopicGroup[] = [
   {
     id: 'fr-nombres', subject: 'math', label: 'Les nombres',
@@ -94,7 +94,7 @@ export function allGroupIds(lang: Lang = getLang()): string[] {
   return lang === 'fr' ? ALL_GROUP_IDS_FR : ALL_GROUP_IDS;
 }
 
-/** Math topics taught in each grade (Massachusetts frameworks). */
+/** Math topics taught in each grade in the United States (Massachusetts frameworks, based on the Common Core). */
 const MATH_BY_GRADE: Partial<Record<Grade, string[]>> = {
   1: ['e-count', 'e-add', 'e-sub', 'e-missing', 'e-compare', 'e-place', 'e-skip', 'e-doubles', 'e-shapes', 'e-word'],
   2: [
@@ -115,43 +115,13 @@ const MATH_BY_GRADE: Partial<Record<Grade, string[]>> = {
 };
 
 /**
- * French math topics by Quebec school year (Progression des apprentissages):
- * 1re to 3e use the early questions; 4e to 6e use the same questions as
- * English grades 3 to 5 (in French), plus percent, exponents and negative
- * numbers in 5e and 6e.
- */
-const MATH_BY_GRADE_FR: Partial<Record<Grade, string[]>> = {
-  1: ['e-count', 'e-add', 'e-sub', 'e-missing', 'e-compare', 'e-place', 'e-skip', 'e-doubles', 'e-shapes', 'e-word'],
-  2: [
-    'e-count', 'e-add', 'e-sub', 'e-missing', 'e-compare', 'e-place', 'e-skip', 'e-doubles', 'e-even-odd', 'e-money', 'e-time',
-    'e-shapes', 'e-fractions', 'e-measure', 'e-word',
-  ],
-  3: [
-    'e-count', 'e-add', 'e-sub', 'e-missing', 'e-compare', 'e-place', 'e-skip', 'e-even-odd', 'e-money', 'e-time', 'e-shapes',
-    'e-mult', 'e-div', 'e-fractions', 'e-measure', 'e-word',
-  ],
-  4: [
-    'place-value', 'compare', 'rounding', 'patterns', 'add-sub', 'mult-facts', 'mult-2x1', 'mult-big', 'div-facts', 'div-remainder',
-    'fractions-equiv', 'fractions-compare', 'decimals', 'decimal-ops', 'measurement', 'area-perimeter', 'volume', 'angles', 'word-problems',
-  ],
-  5: [
-    'place-value', 'rounding', 'factors', 'order-ops', 'exponents', 'add-sub', 'mult-big', 'mult-2x2', 'div-remainder', 'div-long',
-    'fractions-compare', 'fractions-add', 'fractions-mult', 'decimals', 'decimal-ops', 'decimal-muldiv', 'percent', 'measurement',
-    'area-perimeter', 'volume', 'angles', 'word-problems',
-  ],
-  6: [
-    'place-value', 'rounding', 'factors', 'order-ops', 'exponents', 'integers', 'mult-3x2', 'div-long', 'div-2digit', 'fractions-unlike',
-    'fractions-mult', 'fractions-mixed', 'decimal-ops', 'decimal-muldiv', 'percent', 'area-perimeter', 'volume', 'angles', 'word-problems',
-  ],
-};
-
-/**
- * Nova Scotia math by grade. Measuring with cm and m starts in grade 3 (grade 2
- * uses everyday objects), money is grade 3 in English only, fractions start in
- * grade 3, times tables go to 5 x 5 in grade 3, and adding fractions and
+ * Canadian math by grade, in English and French: the common program most
+ * provinces share (the Western and Atlantic framework). Measuring with cm and m
+ * starts in grade 3 (grade 2 uses everyday objects), money and fractions start
+ * in grade 3, times tables go to 5 x 5 in grade 3, and adding fractions and
  * angles wait until after grade 5.
  */
-const MATH_BY_GRADE_NS: Partial<Record<Grade, string[]>> = {
+const MATH_BY_GRADE_CA: Partial<Record<Grade, string[]>> = {
   1: ['e-count', 'e-add', 'e-sub', 'e-missing', 'e-compare', 'e-place', 'e-skip', 'e-doubles', 'e-shapes', 'e-word'],
   2: [
     'e-count', 'e-add', 'e-sub', 'e-missing', 'e-compare', 'e-place', 'e-skip', 'e-doubles', 'e-even-odd', 'e-time', 'e-shapes', 'e-word',
@@ -168,7 +138,7 @@ const MATH_BY_GRADE_NS: Partial<Record<Grade, string[]>> = {
     'mult-2x1', 'mult-big', 'mult-2x2', 'div-remainder', 'div-long', 'add-sub', 'place-value', 'rounding', 'compare', 'fractions-equiv',
     'fractions-compare', 'decimals', 'decimal-ops', 'measurement', 'area-perimeter', 'volume', 'word-problems',
   ],
-  // Grade 6 (CSAP 6e): ratio, percent, negative numbers, decimals x and /, angles.
+  // Grade 6: ratio, percent, negative numbers, decimals x and /, angles.
   6: [
     'place-value', 'factors', 'order-ops', 'integers', 'mult-3x2', 'div-long', 'fractions-mixed', 'decimals', 'decimal-muldiv', 'percent',
     'ratio', 'area-perimeter', 'volume', 'angles', 'word-problems',
@@ -200,9 +170,7 @@ export function gradeBand(grade: Grade, lang: Lang = getLang()): [Difficulty, Di
 
 export function mathTopicsForGrade(grade: Grade, lang: Lang = getLang()): string[] {
   const g = fitGrade(grade, lang);
-  // The French (CSAP) program has no money questions; the English one counts coins in grade 3.
-  if (getRegion() === 'ns') return MATH_BY_GRADE_NS[g]!.filter((t) => lang === 'en' || t !== 'e-money');
-  return (lang === 'fr' ? MATH_BY_GRADE_FR : MATH_BY_GRADE)[g]!;
+  return (lang === 'fr' || getCountry() === 'ca' ? MATH_BY_GRADE_CA : MATH_BY_GRADE)[g]!;
 }
 
 /** Topics turned on by the chosen groups. */

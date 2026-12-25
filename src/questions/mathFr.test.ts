@@ -5,7 +5,7 @@ import { mentionsNumber } from './mathEarly';
 import { isCorrect, normalize } from './engine';
 import { topicLabel } from './labels';
 import type { Question } from './types';
-import { setLang, setUnits } from '../i18n';
+import { setLang } from '../i18n';
 
 const NEW = ['percent', 'ratio', 'integers', 'decimal-muldiv', 'fractions-mixed', 'exponents'];
 const N = 250;
@@ -215,14 +215,13 @@ describe('grade 3-6 math in French', () => {
   beforeAll(() => setLang('fr'));
   afterAll(() => {
     setLang('en');
-    setUnits('imperial');
   });
 
   for (const topic of Object.keys(MATH_TOPICS)) {
     it(`${topic} reads as clean French`, () => {
       setLang('fr');
-      for (const units of ['metric', 'imperial'] as const) {
-        setUnits(units);
+      // French is played in Canada, so always in metric.
+      for (const units of ['metric'] as const) {
         for (const d of mathTopicLevels(topic)) {
           for (let i = 0; i < N; i++) {
             const factors = topic.endsWith('-table') ? [[5], [3, 7], [1], [12], [2, 9]][i % 5] : undefined;
@@ -239,7 +238,6 @@ describe('grade 3-6 math in French', () => {
   for (const topic of Object.keys(MATH_TOPICS)) {
     it(`${topic} answers are right in French`, () => {
       setLang('fr');
-      setUnits('metric');
       let checked = 0;
       let total = 0;
       for (const d of mathTopicLevels(topic)) {

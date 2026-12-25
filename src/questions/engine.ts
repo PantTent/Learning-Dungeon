@@ -1,5 +1,6 @@
 // Picks the next question for the child, adapting difficulty per subject
 // and bringing missed questions back a few turns later for another try.
+import { canadianQuestion } from './canadian';
 import type { Difficulty, Question, Subject } from './types';
 import { makeMathQuestion } from './math';
 import { allGroupIds, defaultGrade, fitGrade, gradeBand, mathTopicsForGrade, SPELLING_GROUPS, topicGroups, TOPIC_LESSONS, type Grade } from './curriculum';
@@ -10,7 +11,7 @@ import { READING_BANK } from './readingBank';
 import { READING_BANK_FR_UPPER } from './readingBankFrUpper';
 import { READING_BANK_FR, READING_LESSONS_FR } from './readingBankFr';
 import { READING_BANK_EARLY_ALL } from './readingBankEarlyMore';
-import { getLang, type Lang as LangT } from '../i18n';
+import { getLang, type Lang as LangT, getCountry } from '../i18n';
 import { clamp, pick, shuffle } from '../util/rng';
 import { gradeRange, ladderFor, type Step } from './ladders';
 
@@ -280,7 +281,8 @@ export class QuestionEngine {
     this.stats.recent.push(q.id);
     // Remember lots of past questions so repeats are rare.
     if (this.stats.recent.length > 250) this.stats.recent.shift();
-    return q;
+    // English in Canada: colour, favourite, metre...
+    return this.settings.lang === 'en' && getCountry() === 'ca' ? canadianQuestion(q) : q;
   }
 
   private questionFor(groupId: string, subject: Subject): Question {

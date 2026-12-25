@@ -1,4 +1,4 @@
-import { setLang, setRegion } from '../i18n';
+import { setCountry, setLang } from '../i18n';
 import { defaultLearningSettings, isCorrect, newLearningStats, QuestionEngine } from './engine';
 import { GRADES_FR, type Grade } from './curriculum';
 import type { Question } from './types';
@@ -8,7 +8,7 @@ const num = (answer: string): Question => ({ id: 'x', subject: 'math', topic: 'e
 describe('answers and repeats', () => {
   afterAll(() => {
     setLang('en');
-    setRegion('home');
+    setCountry('us');
   });
 
   it('a typed number is right even with a zero in front (the box shows 20 for "020")', () => {
@@ -20,9 +20,9 @@ describe('answers and repeats', () => {
     expect(isCorrect(num('20'), '200')).toBe(false);
   });
 
-  it('every typed answer the game makes is accepted, in every language, region and grade', () => {
-    for (const region of ['home', 'ns'] as const) for (const lang of ['fr', 'en'] as const) {
-      setRegion(region);
+  it('every typed answer the game makes is accepted, in every language, country and grade', () => {
+    for (const country of ['us', 'ca'] as const) for (const lang of ['fr', 'en'] as const) {
+      setCountry(country);
       setLang(lang);
       for (const grade of GRADES_FR) {
         const e = new QuestionEngine(newLearningStats(), { ...defaultLearningSettings(lang), grade: Math.min(grade, lang === 'en' ? 5 : 6) as Grade });
@@ -37,9 +37,9 @@ describe('answers and repeats', () => {
   });
 
   it('no question comes back within 60 questions (missed ones come back once)', () => {
-    for (const [lang, region] of [['fr', 'ns'], ['fr', 'home'], ['en', 'home']] as const) {
+    for (const [lang, country] of [['fr', 'ca'], ['en', 'ca'], ['en', 'us']] as const) {
       for (const grade of [1, 2, 3] as Grade[]) {
-        setRegion(region);
+        setCountry(country);
         setLang(lang);
         const e = new QuestionEngine(newLearningStats(), { ...defaultLearningSettings(lang), grade });
         const ids: string[] = [];
@@ -56,7 +56,7 @@ describe('answers and repeats', () => {
           // Wrong every time it comes back, to check it isn't asked over and over.
           e.record(q, !q.isRetry && i % 3 !== 0);
         }
-        expect(close, `${lang} ${region} grade ${grade}`).toBeLessThanOrEqual(2);
+        expect(close, `${lang} ${country} grade ${grade}`).toBeLessThanOrEqual(2);
         expect(Math.max(0, ...retried.values())).toBeLessThanOrEqual(2);
       }
     }

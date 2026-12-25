@@ -1,5 +1,5 @@
 import { MATH_TOPICS, MATH_TOPICS_FR, makeMathQuestion, mathTopicLevels, mathTopicsFor } from './math';
-import { setUnits } from '../i18n';
+import { setCountry } from '../i18n';
 import { QuestionEngine, isCorrect, newLearningStats, defaultLearningSettings, teacherHelp } from './engine';
 import { type Grade } from './curriculum';
 import { gradeRange, ladderFor } from './ladders';
@@ -366,7 +366,7 @@ describe('grade 6 topics', () => {
   for (const topic of NEW) {
     it(`${topic} answers are right`, () => {
       for (const units of ['imperial', 'metric'] as const) {
-        setUnits(units);
+        setCountry(units === 'metric' ? 'ca' : 'us');
         for (const d of [1, 2, 3] as Difficulty[]) {
           for (let i = 0; i < 400; i++) {
             const q = makeMathQuestion(topic, d);
@@ -376,7 +376,7 @@ describe('grade 6 topics', () => {
           }
         }
       }
-      setUnits('imperial');
+      setCountry('us');
     });
   }
 });

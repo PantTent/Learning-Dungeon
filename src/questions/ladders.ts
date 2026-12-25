@@ -3,7 +3,7 @@
 // has its own position on its ladder: right answers climb, wrong answers step
 // down, so a child who finds 7 x 143 hard goes back to times tables, then
 // "groups of", and climbs again as they get better.
-import { getRegion, type Lang } from '../i18n';
+import { getCountry, type Lang } from '../i18n';
 import { mathTopicLevels } from './math';
 import { READING_BANK } from './readingBank';
 import { READING_BANK_FR } from './readingBankFr';
@@ -26,7 +26,7 @@ export interface Step {
 
 const st = (topics: string | string[], d: Difficulty, g: Grade): Step => ({ topics: typeof topics === 'string' ? [topics] : topics, d, g });
 
-/** English math ladders (Massachusetts grades), easiest first. Early steps use the bilingual early-grade questions. */
+/** English math ladders for the United States (Massachusetts grades), easiest first. Early steps use the bilingual early-grade questions. */
 const EN_MATH: Record<string, Step[]> = {
   multiply: [
     st('e-doubles', 1, 1),
@@ -93,12 +93,13 @@ const EN_MATH: Record<string, Step[]> = {
 };
 
 /**
- * Nova Scotia math ladders in English (grades 1-5). Times tables to 5 x 5 in
- * grade 3 (the early questions shrink to 5 x 5 when Nova Scotia is picked),
+ * Canadian math ladders in English (grades 1-5), from the common program most
+ * provinces share. Times tables to 5 x 5 in grade 3 (the early questions
+ * shrink to 5 x 5 in Canada),
  * money and fractions from grade 3, decimals in grades 4-5, and no adding
  * fractions, angles or order of operations yet (those come in grades 6-7).
  */
-const NS_MATH: Record<string, Step[]> = {
+const CA_MATH: Record<string, Step[]> = {
   multiply: [
     st('e-doubles', 1, 1),
     st('e-doubles', 2, 2),
@@ -156,8 +157,8 @@ const NS_MATH: Record<string, Step[]> = {
   ],
 };
 
-/** Nova Scotia math ladders in French (CSAP programs, 1re to 3e annee, checked against the 2016 documents). */
-const NS_MATH_FR: Record<string, Step[]> = {
+/** Canadian math ladders in French, 1re to 3e annee (the same program as in English). */
+const CA_MATH_FR: Record<string, Step[]> = {
   'fr-nombres': [
     st(['e-count', 'e-compare', 'e-skip'], 1, 1),
     st(['e-count', 'e-compare', 'e-place', 'e-skip', 'e-even-odd'], 2, 2),
@@ -169,40 +170,14 @@ const NS_MATH_FR: Record<string, Step[]> = {
     st(['e-add', 'e-sub', 'e-missing'], 3, 3),
   ],
   'fr-mult': [st(['e-mult', 'e-div'], 3, 3)],
-  // Measuring in 2e uses everyday objects (no cm yet) and money is not in the CSAP program.
-  'fr-mesure': [st('e-time', 2, 2), st(['e-time', 'e-measure'], 3, 3)],
+  // Measuring in 2e uses everyday objects (no cm yet); money starts in 3e.
+  'fr-mesure': [st('e-time', 2, 2), st(['e-time', 'e-measure', 'e-money'], 3, 3)],
   'fr-formes': [st('e-shapes', 1, 1), st('e-shapes', 2, 2), st(['e-shapes', 'e-fractions'], 3, 3)],
   'fr-problemes': [st('e-word', 1, 1), st('e-word', 2, 2), st('e-word', 3, 3)],
 };
 
-/**
- * French 4e to 6e (Quebec): the grade 3-5 questions (in French), then percent,
- * exponents and negative numbers. Added after the 1re-3e steps.
- */
-const FR_UPPER: Record<string, Step[]> = {
-  'fr-nombres': [
-    st(['place-value', 'compare', 'patterns', 'rounding'], 2, 4),
-    st(['place-value', 'rounding', 'factors', 'order-ops', 'exponents'], 2, 5),
-    st(['factors', 'order-ops', 'exponents', 'integers'], 3, 6),
-  ],
-  'fr-add-sub': [st('add-sub', 2, 4), st('add-sub', 3, 5)],
-  'fr-mult': [
-    st(['mult-facts', 'mult-2x1'], 1, 4),
-    st(['mult-big', 'div-facts', 'div-remainder'], 2, 4),
-    st(['mult-2x2', 'div-long', 'div-remainder'], 3, 5),
-    st(['mult-3x2', 'div-2digit', 'div-long'], 3, 6),
-  ],
-  'fr-fractions': [
-    st(['fractions-equiv', 'fractions-compare', 'decimals', 'decimal-ops'], 2, 4),
-    st(['fractions-add', 'fractions-mult', 'decimal-ops', 'decimal-muldiv', 'percent'], 3, 5),
-    st(['fractions-unlike', 'fractions-mixed', 'decimal-muldiv', 'percent'], 3, 6),
-  ],
-  'fr-mesure': [st(['measurement', 'area-perimeter', 'angles'], 2, 4), st(['area-perimeter', 'volume', 'angles'], 2, 5), st(['area-perimeter', 'volume', 'angles'], 3, 6)],
-  'fr-problemes': [st('word-problems', 2, 4), st('word-problems', 3, 5), st('word-problems', 3, 6)],
-};
-
-/** French 4e to 6e in Nova Scotia (CSAP): ratio and percent in 6e, no exponents. */
-const NS_UPPER_FR: Record<string, Step[]> = {
+/** French 4e to 6e (Canada): ratio and percent in 6e. Added after the 1re-3e steps. */
+const CA_UPPER_FR: Record<string, Step[]> = {
   'fr-nombres': [
     st(['place-value', 'compare', 'patterns', 'rounding'], 2, 4),
     st(['place-value', 'rounding', 'compare'], 3, 5),
@@ -267,12 +242,12 @@ function generic(groupId: string, lang: Lang): Step[] {
 const cache = new Map<string, Step[]>();
 
 export function ladderFor(groupId: string, lang: Lang): Step[] {
-  const ns = getRegion() === 'ns';
-  const key = `${lang}:${ns ? 'ns' : ''}:${groupId}`;
+  const ca = lang === 'fr' || getCountry() === 'ca';
+  const key = `${lang}:${ca ? 'ca' : 'us'}:${groupId}`;
   let steps = cache.get(key);
   if (!steps) {
-    const math = ns ? (lang === 'en' ? NS_MATH : NS_MATH_FR) : lang === 'en' ? EN_MATH : {};
-    const upper = lang === 'fr' ? (ns ? NS_UPPER_FR : FR_UPPER)[groupId] ?? [] : [];
+    const math = lang === 'fr' ? CA_MATH_FR : ca ? CA_MATH : EN_MATH;
+    const upper = lang === 'fr' ? CA_UPPER_FR[groupId] ?? [] : [];
     steps = SPELLING[groupId] ?? [...(math[groupId] ?? generic(groupId, lang)), ...upper];
     cache.set(key, steps);
   }

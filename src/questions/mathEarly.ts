@@ -7,7 +7,7 @@
 // recompute the answer from it.
 import type { Difficulty, Question, ShapeId } from './types';
 import { chance, pick, ri, shuffle } from '../util/rng';
-import { L, fmtNum, getRegion, getUnits } from '../i18n';
+import { L, fmtNum, getCountry, getUnits } from '../i18n';
 
 export const EARLY_TOPICS: Record<string, { en: string; fr: string }> = {
   'e-count': { en: 'Counting (before, after, between)', fr: 'Compter (avant, après, entre)' },
@@ -449,8 +449,8 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
   'e-compare': {
     levels: [1, 2, 3],
     gen: (d) => {
-      // Nova Scotia 1re compares numbers up to 20.
-      const max = d === 1 ? (chance(0.6) || getRegion() === 'ns' ? 20 : 50) : d === 2 ? 100 : 999;
+      // Canada: grade 1 compares numbers up to 20.
+      const max = d === 1 ? (chance(0.6) || getCountry() === 'ca' ? 20 : 50) : d === 2 ? 100 : 999;
       const low = d === 3 ? 100 : 1;
       const make = (): [number, number] => {
         const a = ri(low, max);
@@ -814,12 +814,12 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
   'e-time': {
     levels: [2, 3],
     gen: (d) => {
-      // Nova Scotia: days and months in 2e; minutes, seconds and the passage of time in 3e.
-      const ns = getRegion() === 'ns';
+      // Canada: days and months in grade 2; minutes, seconds and the passage of time in grade 3.
+      const ca = getCountry() === 'ca';
       const forms =
         d === 2
-          ? ns ? ['dw', 'my'] : ['later', 'later', 'mh', 'mhalf', 'dw', 'my']
-          : ns ? ['later', 'earlier', 'mh', 'sm', 'hd', 'sum', 'until'] : ['later', 'earlier', 'hd', 'mq', 'sum', 'sum', 'until', 'until'];
+          ? ca ? ['dw', 'my'] : ['later', 'later', 'mh', 'mhalf', 'dw', 'my']
+          : ca ? ['later', 'earlier', 'mh', 'sm', 'hd', 'sum', 'until'] : ['later', 'earlier', 'hd', 'mq', 'sum', 'sum', 'until', 'until'];
       const t = pick(forms);
       if (t === 'later') {
         const h = ri(1, 10);
@@ -957,10 +957,10 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
   'e-mult': {
     levels: [3],
     gen: () => {
-      // Nova Scotia grade 3 stops at 5 x 5.
-      const ns = getRegion() === 'ns';
-      let a = ns ? ri(1, 5) : pick([2, 3, 4, 5, 10, 2, 3, 4, 5, 1]);
-      let b = ri(2, ns ? 5 : 10);
+      // Canada: grade 3 stops at 5 x 5.
+      const ca = getCountry() === 'ca';
+      let a = ca ? ri(1, 5) : pick([2, 3, 4, 5, 10, 2, 3, 4, 5, 1]);
+      let b = ri(2, ca ? 5 : 10);
       if (chance(0.5)) [a, b] = [b, a];
       const p = a * b;
       if (chance(0.5))
@@ -987,7 +987,7 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
     levels: [3],
     gen: () => {
       const k = ri(2, 5);
-      const each = ri(2, getRegion() === 'ns' ? 5 : 10);
+      const each = ri(2, getCountry() === 'ca' ? 5 : 10);
       const t = k * each;
       if (chance(0.3))
         return num(
@@ -1064,9 +1064,9 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
     levels: [2, 3],
     gen: (d) => {
       if (getUnits() === 'imperial') return measureUS(d);
-      // Nova Scotia 3e: cm and m, g and kg, and perimeter.
-      const ns = getRegion() === 'ns';
-      const forms = d === 2 ? ['cmm', 'unit', 'unit', 'long', 'short', 'diff'] : ns ? ['mcm', 'add', 'diff', 'gkg', 'perim', 'perim'] : ['unit', 'kmm', 'mcm', 'add', 'add', 'diff'];
+      // Canada, grade 3: cm and m, g and kg, and perimeter.
+      const ca = getCountry() === 'ca';
+      const forms = d === 2 ? ['cmm', 'unit', 'unit', 'long', 'short', 'diff'] : ca ? ['mcm', 'add', 'diff', 'gkg', 'perim', 'perim'] : ['unit', 'kmm', 'mcm', 'add', 'add', 'diff'];
       const t = pick(forms);
       if (t === 'gkg') {
         const k = ri(1, 5);
@@ -1189,7 +1189,7 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
       if (type === 'mult') {
         const si = ri(0, MULT_STORIES.length - 1);
         const a = ri(2, 5);
-        const b = ri(2, getRegion() === 'ns' ? 5 : 10);
+        const b = ri(2, getCountry() === 'ca' ? 5 : 10);
         return num(
           `mult:${si}:${pi}:${a},${b}`,
           MULT_STORIES[si](p, a, b),
@@ -1201,7 +1201,7 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
       if (type === 'share') {
         const si = ri(0, SHARE_STORIES.length - 1);
         const k = ri(2, 5);
-        const each = ri(2, getRegion() === 'ns' ? 5 : 10);
+        const each = ri(2, getCountry() === 'ca' ? 5 : 10);
         const t = k * each;
         return num(
           `share:${si}:${pi}:${t},${k}`,

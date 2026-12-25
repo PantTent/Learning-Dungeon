@@ -1,5 +1,5 @@
 import { makeMathQuestion } from './math';
-import { setLang, setUnits } from '../i18n';
+import { getUnits, setCountry, setLang } from '../i18n';
 
 const METRIC = /(?<!\p{L})(cm|centimeters?|meters?|millimeters?|kilo\p{L}+|liters?|milliliters?|grams?|km|centimètres?|mètres?)(?!\p{L})|\d m(?!\p{L})/iu;
 // (No letter right before, so names like "Émile" don't count as "mile".)
@@ -11,12 +11,26 @@ function texts(topic: string, d: 1 | 2 | 3) {
 }
 
 describe('measuring units', () => {
-  afterAll(() => setUnits('imperial'));
+  afterAll(() => setCountry('us'));
+
+  it('the country picks the units, and French means Canada', () => {
+    setLang('en');
+    setCountry('us');
+    expect(getUnits()).toBe('imperial');
+    setCountry('ca');
+    expect(getUnits()).toBe('metric');
+    setCountry('us');
+    setLang('fr');
+    expect(getUnits()).toBe('metric');
+    setLang('en');
+    expect(getUnits()).toBe('imperial');
+  });
 
   for (const lang of ['en', 'fr'] as const) {
-    it(`US units use inches and feet, never centimeters (${lang})`, () => {
+    // (French is only offered in Canada, so it never uses US units.)
+    if (lang === 'en') it(`US units use inches and feet, never centimeters (${lang})`, () => {
       setLang(lang);
-      setUnits('imperial');
+      setCountry('us');
       const topics: [string, 1 | 2 | 3][] = lang === 'en'
         ? [['measurement', 1], ['measurement', 2], ['area-perimeter', 1], ['area-perimeter', 3], ['volume', 2], ['e-measure', 2], ['e-measure', 3]]
         : [['e-measure', 2], ['e-measure', 3]];
@@ -24,8 +38,8 @@ describe('measuring units', () => {
     });
 
     it(`metric uses centimeters and meters, never inches (${lang})`, () => {
+      setCountry('ca');
       setLang(lang);
-      setUnits('metric');
       const topics: [string, 1 | 2 | 3][] = lang === 'en'
         ? [['measurement', 1], ['measurement', 2], ['area-perimeter', 1], ['area-perimeter', 3], ['volume', 2], ['e-measure', 2], ['e-measure', 3]]
         : [['e-measure', 2], ['e-measure', 3]];

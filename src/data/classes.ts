@@ -44,7 +44,9 @@ export interface SkillDef {
     // demonologist
     | 'imp' | 'hellfire' | 'drainsoul' | 'chaos' | 'shadowfury'
     // bonus spells (any class)
-    | 'charge' | 'whirlwind' | 'rain' | 'icetrap' | 'explosive' | 'shield' | 'divinestorm' | 'barrage';
+    | 'charge' | 'whirlwind' | 'rain' | 'icetrap' | 'explosive' | 'shield' | 'divinestorm' | 'barrage'
+    // level 29 spells (one per class)
+    | 'titan' | 'arcanestorm' | 'pierce' | 'wings' | 'wyrm' | 'quake' | 'cataclysm';
 }
 
 export type PowerStyle = 'whirlwind' | 'meteor' | 'arrowstorm' | 'hammer' | 'bones' | 'vines' | 'infernal' | 'ice' | 'nova' | 'thunder' | 'wild' | 'tomb' | 'starfall' | 'rift';
