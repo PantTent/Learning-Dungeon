@@ -290,8 +290,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private setupFoes(group: EnemyInstance[]) {
-    const ys = group.length === 1 ? [300] : group.length === 2 ? [250, 370] : [200, 310, 420];
-    const xs = group.length === 3 ? [250, 170, 250] : [220, 220];
+    // Everyone stays above the spell menu (and the Ultimate button over it):
+    // three foes stand in a staggered triangle, two side by side at different heights.
+    const ys = group.length === 1 ? [300] : group.length === 2 ? [205, 320] : [180, 250, 320];
+    const xs = group.length === 3 ? [330, 150, 330] : group.length === 2 ? [300, 170] : [220];
     group.forEach((e, i) => {
       e.hp = e.maxHp;
       e.stunned = false;
