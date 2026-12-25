@@ -888,6 +888,16 @@ export class DungeonScene extends Phaser.Scene {
     this.cullMap();
     this.drawDarkness(time);
     if (this.busy || this.moving) return;
+    this.walkHeld();
+  }
+
+  /**
+   * Take one step in the direction held on the joystick or arrow keys.
+   * Called every frame, and also right as a step ends, so holding the stick
+   * walks smoothly with no pause between tiles (like tapping a spot does).
+   */
+  private walkHeld() {
+    if (this.busy || this.moving) return;
     const up = { isDown: false } as Phaser.Input.Keyboard.Key;
     const k = this.keys ?? { LEFT: up, A: up, RIGHT: up, D: up, UP: up, W: up, DOWN: up, S: up };
     let dx = 0;
@@ -934,7 +944,7 @@ export class DungeonScene extends Phaser.Scene {
         this.pendingUse = null;
         this.hidePrompt();
         this.use(u);
-      }
+      } else this.walkHeld();
       return;
     }
     this.moving = true;
