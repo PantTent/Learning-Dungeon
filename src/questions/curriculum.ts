@@ -2,7 +2,7 @@
 // "What do you want to practice?" screen, and the teacher lessons used for
 // reading questions (math questions carry their own step-by-step hints).
 import type { Difficulty, Subject } from './types';
-import { getCountry, getLang, type Lang } from '../i18n';
+import { getLang, getCountry, schoolProgram, type Lang } from '../i18n';
 
 export type Grade = 1 | 2 | 3 | 4 | 5 | 6;
 /** English questions cover grades 1-5 (US: Massachusetts frameworks; Canada: the common Canadian program). */
@@ -21,6 +21,8 @@ export function defaultGrade(lang: Lang = getLang()): Grade {
 /** "4" in English, "1re" / "2e" / "3e" (annee) in French. */
 export function gradeLabel(g: Grade, lang: Lang = getLang()): string {
   if (lang === 'fr') return g === 1 ? '1re' : `${g}e`;
+  // English school Year 5 is US grade 4 (Australian Year 4 is grade 4).
+  if (getCountry() === 'uk') return `${g + 1}`;
   return `${g}`;
 }
 
@@ -170,7 +172,12 @@ export function gradeBand(grade: Grade, lang: Lang = getLang()): [Difficulty, Di
 
 export function mathTopicsForGrade(grade: Grade, lang: Lang = getLang()): string[] {
   const g = fitGrade(grade, lang);
-  return (lang === 'fr' || getCountry() === 'ca' ? MATH_BY_GRADE_CA : MATH_BY_GRADE)[g]!;
+  if (lang === 'fr' || schoolProgram() === 'ca') {
+    // Australia counts its own coins, so the (Canadian) money questions are left out there.
+    const list = MATH_BY_GRADE_CA[g]!;
+    return getCountry() === 'au' ? list.filter((t) => t !== 'e-money') : list;
+  }
+  return MATH_BY_GRADE[g]!;
 }
 
 /** Topics turned on by the chosen groups. */

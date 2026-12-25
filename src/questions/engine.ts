@@ -1,6 +1,6 @@
 // Picks the next question for the child, adapting difficulty per subject
 // and bringing missed questions back a few turns later for another try.
-import { canadianQuestion } from './canadian';
+import { localQuestion } from './localSpelling';
 import type { Difficulty, Question, Subject } from './types';
 import { makeMathQuestion } from './math';
 import { allGroupIds, defaultGrade, fitGrade, gradeBand, mathTopicsForGrade, SPELLING_GROUPS, topicGroups, TOPIC_LESSONS, type Grade } from './curriculum';
@@ -281,8 +281,8 @@ export class QuestionEngine {
     this.stats.recent.push(q.id);
     // Remember lots of past questions so repeats are rare.
     if (this.stats.recent.length > 250) this.stats.recent.shift();
-    // English in Canada: colour, favourite, metre...
-    return this.settings.lang === 'en' && getCountry() === 'ca' ? canadianQuestion(q) : q;
+    // English outside the US: colour, favourite, metre (and mum, pounds and pence)...
+    return this.settings.lang === 'en' ? localQuestion(q, getCountry()) : q;
   }
 
   private questionFor(groupId: string, subject: Subject): Question {

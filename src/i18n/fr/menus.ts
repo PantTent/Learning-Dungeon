@@ -237,4 +237,8 @@ export const FR_MENUS: Record<string, string> = {
   "Questions follow what kids learn in each grade in Canada.": "Les questions suivent ce que les enfants apprennent à chaque année au Canada.",
   "Questions follow what kids learn in each grade in the United States.": "Les questions suivent ce que les enfants apprennent à chaque année aux États-Unis.",
   "Language": "Langue",
+  "United Kingdom": "Royaume-Uni",
+  "Australia": "Australie",
+  "Questions follow what kids learn in each grade in the United Kingdom.": "Les questions suivent ce que les enfants apprennent à chaque année au Royaume-Uni.",
+  "Questions follow what kids learn in each grade in Australia.": "Les questions suivent ce que les enfants apprennent à chaque année en Australie.",
 };

@@ -186,6 +186,36 @@ export function soundButton(scene: Phaser.Scene, x: number, y: number, w = 120, 
   return b;
 }
 
+/** The Union Jack in the box (l, t, w, h). */
+function unionJack(g: Phaser.GameObjects.Graphics, l: number, t: number, w: number, h: number) {
+  const r = l + w;
+  const b = t + h;
+  const V = (x: number, y: number) => new Phaser.Math.Vector2(x, y);
+  // A diagonal band from corner to corner, kept inside the box.
+  const band = (a: number, color: number) => {
+    const a2 = (a * h) / w;
+    g.fillStyle(color, 1);
+    g.fillPoints([V(l, t), V(l + a, t), V(r, b - a2), V(r, b), V(r - a, b), V(l, t + a2)], true);
+    g.fillPoints([V(r, t), V(r, t + a2), V(l + a, b), V(l, b), V(l, b - a2), V(r - a, t)], true);
+  };
+  g.fillStyle(0x1f3a8a, 1).fillRect(l, t, w, h);
+  band(w * 0.11, 0xffffff);
+  band(w * 0.045, 0xc8202e);
+  g.fillStyle(0xffffff, 1).fillRect(l, t + h * 0.36, w, h * 0.28).fillRect(l + w * 0.41, t, w * 0.18, h);
+  g.fillStyle(0xc8202e, 1).fillRect(l, t + h * 0.41, w, h * 0.18).fillRect(l + w * 0.445, t, w * 0.11, h);
+}
+
+/** A white star with `n` points. */
+function star(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, n: number) {
+  const pts: Phaser.Math.Vector2[] = [];
+  for (let i = 0; i < n * 2; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / n;
+    const rr = i % 2 ? r * 0.45 : r;
+    pts.push(new Phaser.Math.Vector2(x + Math.cos(a) * rr, y + Math.sin(a) * rr));
+  }
+  g.fillStyle(0xffffff, 1).fillPoints(pts, true);
+}
+
 /** A little flag drawn with shapes, centred on (x, y), 72 x 44. */
 function flag(scene: Phaser.Scene, x: number, y: number, c: Country): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics();
@@ -198,7 +228,7 @@ function flag(scene: Phaser.Scene, x: number, y: number, c: Country): Phaser.Gam
     g.fillStyle(0x2a3a8a, 1).fillRect(l, t, 30, (h * 7) / 13);
     g.fillStyle(0xffffff, 1);
     for (let r = 0; r < 4; r++) for (let k = 0; k < 5; k++) g.fillRect(l + 3 + k * 5.5 + (r % 2) * 2.5, t + 3 + r * 5.5, 1.6, 1.6);
-  } else {
+  } else if (c === 'ca') {
     g.fillStyle(0xd8202e, 1).fillRect(l, t, w, h);
     g.fillStyle(0xffffff, 1).fillRect(l + 18, t, 36, h);
     // The maple leaf.
@@ -206,6 +236,18 @@ function flag(scene: Phaser.Scene, x: number, y: number, c: Country): Phaser.Gam
       [0.06, 0.38], [0.06, 0.82], [-0.06, 0.82], [-0.06, 0.38], [-0.46, 0.46], [-0.4, 0.3], [-0.8, 0.06], [-0.7, -0.04], [-0.86, -0.34], [-0.55, -0.28], [-0.6, -0.5],
       [-0.28, -0.28], [-0.36, -0.74], [-0.15, -0.62]];
     g.fillStyle(0xd8202e, 1).fillPoints(leaf.map(([a, b]) => new Phaser.Math.Vector2(x + a * 15, y + b * 15)), true);
+  } else if (c === 'uk') {
+    unionJack(g, l, t, w, h);
+  } else {
+    // Australia: the Union Jack, the big Commonwealth Star and the Southern Cross.
+    g.fillStyle(0x1f3a8a, 1).fillRect(l, t, w, h);
+    unionJack(g, l, t, w / 2, h / 2);
+    star(g, l + w / 4, t + h * 0.75, 5.5, 7);
+    star(g, l + w * 0.75, t + h * 0.18, 3, 7);
+    star(g, l + w * 0.62, t + h * 0.45, 3, 7);
+    star(g, l + w * 0.87, t + h * 0.4, 3, 7);
+    star(g, l + w * 0.75, t + h * 0.82, 3.4, 7);
+    star(g, l + w * 0.8, t + h * 0.57, 1.8, 5);
   }
   g.lineStyle(2, 0x0b0812, 1).strokeRect(l, t, w, h);
   return g;
@@ -222,26 +264,29 @@ export function openPlacePicker(scene: Phaser.Scene, onChange: () => void): void
   root.add(scene.add.rectangle(0, 0, W, H, 0, 0.72).setOrigin(0).setInteractive());
   const body = scene.add.container(0, 0);
   root.add(body);
-  const px = W / 2 - 280;
+  const px = W / 2 - 300;
   const py = 46;
-  const pw = 560;
+  const pw = 600;
   const ph = 448;
   const draw = () => {
     body.removeAll(true);
     body.add(panel(scene, px, py, pw, ph, 0x1d2a3a, 0x5aa0d0));
     body.add(txt(scene, W / 2, py + 16, tr('Where do you live?'), 26, '#ffd24a').setOrigin(0.5, 0));
+    const cw = (pw - 40) / COUNTRIES.length;
     COUNTRIES.forEach((c, i) => {
-      const x = W / 2 - 130 + i * 260;
-      const y = py + 128;
+      const x = px + 20 + cw * (i + 0.5);
+      const y = py + 124;
       const on = getCountry() === c.id;
-      body.add(button(scene, x, y, 230, 112, '', () => {
+      body.add(button(scene, x, y, cw - 10, 108, '', () => {
         setCountry(c.id);
         sfx('click');
         draw();
       }, { color: on ? 0x2f7a4a : 0x2e3e5a }));
-      if (on) body.add(scene.add.graphics().lineStyle(4, C.gold, 1).strokeRoundedRect(x - 117, y - 58, 234, 116, 12));
+      if (on) body.add(scene.add.graphics().lineStyle(4, C.gold, 1).strokeRoundedRect(x - cw / 2 + 3, y - 56, cw - 6, 112, 12));
       body.add(flag(scene, x, y - 16, c.id));
-      body.add(txt(scene, x, y + 30, countryName(c.id), 20).setOrigin(0.5));
+      const name = txt(scene, x, y + 30, countryName(c.id), 16).setOrigin(0.5);
+      for (let size = 16; name.width > cw - 18 && size >= 11; size--) name.setFontSize(size);
+      body.add(name);
     });
     const langs = COUNTRIES.find((c) => c.id === getCountry())!.langs;
     body.add(txt(scene, W / 2, py + 204, langs.length > 1 ? tr('Language') : tr('Language: {lang}', { lang: LANGS.find((l) => l.id === langs[0])!.label }), 17, C.dim).setOrigin(0.5, 0));
@@ -257,7 +302,12 @@ export function openPlacePicker(scene: Phaser.Scene, onChange: () => void): void
     }
     const units = getUnits() === 'imperial' ? tr('Units: inches, feet, miles and pounds') : tr('Units: centimetres, metres, kilometres and kilograms');
     body.add(txt(scene, W / 2, py + 300, units, 15, '#bfe4ff').setOrigin(0.5, 0));
-    body.add(txt(scene, W / 2, py + 324, getCountry() === 'ca' ? tr('Questions follow what kids learn in each grade in Canada.') : tr('Questions follow what kids learn in each grade in the United States.'), 15, '#bfe4ff', { align: 'center', wordWrap: { width: pw - 40 } }).setOrigin(0.5, 0));
+    body.add(txt(scene, W / 2, py + 324, {
+      us: tr('Questions follow what kids learn in each grade in the United States.'),
+      ca: tr('Questions follow what kids learn in each grade in Canada.'),
+      uk: tr('Questions follow what kids learn in each grade in the United Kingdom.'),
+      au: tr('Questions follow what kids learn in each grade in Australia.'),
+    }[getCountry()], 15, '#bfe4ff', { align: 'center', wordWrap: { width: pw - 40 } }).setOrigin(0.5, 0));
     body.add(button(scene, W / 2, py + ph - 42, 170, 50, tr('Done'), () => {
       root.destroy();
       if (`${getCountry()}:${getLang()}` !== before) onChange();

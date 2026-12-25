@@ -3,7 +3,7 @@
 // has its own position on its ladder: right answers climb, wrong answers step
 // down, so a child who finds 7 x 143 hard goes back to times tables, then
 // "groups of", and climbs again as they get better.
-import { getCountry, type Lang } from '../i18n';
+import { getCountry, schoolProgram, type Lang } from '../i18n';
 import { mathTopicLevels } from './math';
 import { READING_BANK } from './readingBank';
 import { READING_BANK_FR } from './readingBankFr';
@@ -242,13 +242,16 @@ function generic(groupId: string, lang: Lang): Step[] {
 const cache = new Map<string, Step[]>();
 
 export function ladderFor(groupId: string, lang: Lang): Step[] {
-  const ca = lang === 'fr' || getCountry() === 'ca';
-  const key = `${lang}:${ca ? 'ca' : 'us'}:${groupId}`;
+  const ca = lang === 'fr' || schoolProgram() === 'ca';
+  const au = lang === 'en' && getCountry() === 'au';
+  const key = `${lang}:${ca ? 'ca' : 'us'}:${au ? 'au' : ''}:${groupId}`;
   let steps = cache.get(key);
   if (!steps) {
     const math = lang === 'fr' ? CA_MATH_FR : ca ? CA_MATH : EN_MATH;
     const upper = lang === 'fr' ? CA_UPPER_FR[groupId] ?? [] : [];
     steps = SPELLING[groupId] ?? [...(math[groupId] ?? generic(groupId, lang)), ...upper];
+    // Australia: no (Canadian) money questions.
+    if (au) steps = steps.map((s) => ({ ...s, topics: s.topics.filter((t) => t !== 'e-money') })).filter((s) => s.topics.length);
     cache.set(key, steps);
   }
   return steps;

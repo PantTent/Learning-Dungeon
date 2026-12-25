@@ -43,24 +43,44 @@ export function setLang(l: Lang): void {
 }
 
 /**
- * Where the child lives. The country picks the measuring units and the
- * school program: the United States uses inches, miles and pounds and follows
- * the Massachusetts frameworks (Common Core, among the strongest in the US);
- * Canada uses metric and follows the common program most provinces share
- * (the Western and Atlantic framework), in English or French.
+ * Where the child lives. The country picks the measuring units, the spelling,
+ * what school years are called and the school program:
+ * - United States: inches, miles and pounds; the Massachusetts frameworks
+ *   (Common Core, among the strongest in the US).
+ * - Canada: metric; the common program most provinces share (the Western and
+ *   Atlantic framework), in English or French.
+ * - United Kingdom: metric, British spelling, "Year 5" = US grade 4; England's
+ *   National Curriculum is about as demanding as the Common Core, so it uses
+ *   the US program.
+ * - Australia: metric, British spelling, "Year 4" = US grade 4; the Australian
+ *   Curriculum moves at about the Canadian pace, so it uses that program.
  */
-export type Country = 'us' | 'ca';
+export type Country = 'us' | 'ca' | 'uk' | 'au';
 
 export const COUNTRIES: { id: Country; name: string; langs: Lang[] }[] = [
   { id: 'us', name: 'United States', langs: ['en'] },
   { id: 'ca', name: 'Canada', langs: ['en', 'fr'] },
+  { id: 'uk', name: 'United Kingdom', langs: ['en'] },
+  { id: 'au', name: 'Australia', langs: ['en'] },
 ];
+
+/** Which grade-by-grade program the questions follow. */
+export function schoolProgram(): 'us' | 'ca' {
+  const c = getCountry();
+  return c === 'ca' || c === 'au' ? 'ca' : 'us';
+}
+
+/** School years are "Years" in the UK and Australia; UK Year 5 is US grade 4. */
+export function usesYears(): boolean {
+  const c = getCountry();
+  return c === 'uk' || c === 'au';
+}
 
 const COUNTRY_KEY = 'learning-dungeon.country';
 let country: Country = 'us';
 try {
   const saved = globalThis.localStorage?.getItem(COUNTRY_KEY);
-  if (saved === 'us' || saved === 'ca') country = saved;
+  if (saved === 'us' || saved === 'ca' || saved === 'uk' || saved === 'au') country = saved;
   // Older saves: a Nova Scotia school meant Canada.
   else if (globalThis.localStorage?.getItem('learning-dungeon.region') === 'ns') country = 'ca';
 } catch {
@@ -83,19 +103,21 @@ export function setCountry(c: Country): void {
   }
 }
 
-/** "United States" / "États-Unis", "Canada". */
+/** "United States" / "États-Unis", "Canada", "United Kingdom", "Australia". */
 export function countryName(c: Country = getCountry()): string {
   return tr(COUNTRIES.find((x) => x.id === c)!.name);
 }
 
-/** Measuring units in the questions: inches, miles and pounds in the US, metric in Canada. */
+/** Measuring units in the questions: inches, miles and pounds in the US, metric everywhere else. */
 export type Units = 'imperial' | 'metric';
 
 export function getUnits(): Units {
-  return getCountry() === 'ca' ? 'metric' : 'imperial';
+  return getCountry() === 'us' ? 'imperial' : 'metric';
 }
 
 export function speechLang(): string {
+  if (lang === 'en' && country === 'uk') return 'en-GB';
+  if (lang === 'en' && country === 'au') return 'en-AU';
   return LANGS.find((l) => l.id === lang)!.speech;
 }
 
@@ -103,6 +125,8 @@ export function speechLang(): string {
 export function tr(en: string, params?: Record<string, string | number>): string {
   let s = lang === 'fr' ? (FR[en] ?? en) : en;
   if (params) s = s.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m));
+  // The UK and Australia say "Year 4", not "Grade 4".
+  if (lang === 'en' && usesYears()) s = s.replace(/\b(G|g)rade(s?)\b/g, (_m, g: string, pl: string) => `${g === 'G' ? 'Y' : 'y'}ear${pl}`);
   return s;
 }
 

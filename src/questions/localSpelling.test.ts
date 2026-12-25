@@ -1,6 +1,17 @@
-import { canadianQuestion, canadianSpelling } from './canadian';
+import { localQuestion, localSpelling } from './localSpelling';
+
+const canadianSpelling = (s: string) => localSpelling(s, 'ca');
+const canadianQuestion = (q: Parameters<typeof localQuestion>[0]) => localQuestion(q, 'ca');
 import { defaultLearningSettings, newLearningStats, QuestionEngine } from './engine';
 import { setCountry, setLang } from '../i18n';
+
+describe('local spelling and money', () => {
+  it('the UK uses mum, pounds and pence; Australia uses mum and dollars', () => {
+    expect(localSpelling('Mom gives you $1. You spend 25¢. How many cents are left?', 'uk')).toBe('Mum gives you £1. You spend 25p. How many pence are left?');
+    expect(localSpelling('Mom has 3 dollars and my favorite color.', 'au')).toBe('Mum has 3 dollars and my favourite colour.');
+    expect(localSpelling('My favorite color', 'us')).toBe('My favorite color');
+  });
+});
 
 describe('Canadian spelling', () => {
   afterAll(() => setCountry('us'));

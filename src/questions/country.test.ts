@@ -1,9 +1,9 @@
 import { defaultLearningSettings, newLearningStats, QuestionEngine } from './engine';
-import { groupsForGrade, mathTopicsForGrade, topicGroups, type Grade } from './curriculum';
+import { gradeLabel, groupsForGrade, mathTopicsForGrade, topicGroups, type Grade } from './curriculum';
 import { ladderFor } from './ladders';
 import { EARLY_GENERATORS } from './mathEarly';
 import { makeMathQuestion, mathTopicLevels } from './math';
-import { countryName, getUnits, setCountry, setLang } from '../i18n';
+import { countryName, getUnits, setCountry, setLang, tr } from '../i18n';
 
 describe('Canadian school program', () => {
   beforeEach(() => setCountry('ca'));
@@ -105,5 +105,55 @@ describe('Canadian school program', () => {
     setLang('fr');
     expect(countryName('us')).toBe('États-Unis');
     setLang('en');
+  });
+});
+
+describe('United Kingdom and Australia', () => {
+  afterAll(() => {
+    setCountry('us');
+    setLang('en');
+  });
+
+  it('use metric, say "Year" and number the years their own way', () => {
+    setLang('en');
+    setCountry('uk');
+    expect(getUnits()).toBe('metric');
+    expect(tr('Grade {g} level', { g: gradeLabel(4) })).toBe('Year 5 level');
+    setCountry('au');
+    expect(getUnits()).toBe('metric');
+    expect(tr('Grade {g} level', { g: gradeLabel(4) })).toBe('Year 4 level');
+    expect(tr('Questions follow what kids learn in each grade in Australia.')).toBe('Questions follow what kids learn in each year in Australia.');
+    setCountry('us');
+    expect(tr('Grade {g} level', { g: gradeLabel(4) })).toBe('Grade 4 level');
+  });
+
+  it('the UK follows the US program, Australia the Canadian one without its coins', () => {
+    setLang('en');
+    setCountry('us');
+    const us = mathTopicsForGrade(4, 'en');
+    setCountry('uk');
+    expect(mathTopicsForGrade(4, 'en')).toEqual(us);
+    setCountry('au');
+    for (const g of [1, 2, 3, 4, 5] as Grade[]) expect(mathTopicsForGrade(g, 'en')).not.toContain('e-money');
+    for (const id of ['multiply', 'measure', 'word', 'add-sub']) expect(ladderFor(id, 'en').flatMap((s) => s.topics)).not.toContain('e-money');
+  });
+
+  it('their questions use British spelling, and UK money is in pounds', () => {
+    setLang('en');
+    for (const c of ['uk', 'au'] as const) {
+      setCountry(c);
+      for (const grade of [2, 3, 4] as Grade[]) {
+        const e = new QuestionEngine(newLearningStats(), { ...defaultLearningSettings('en'), grade });
+        for (let i = 0; i < 400; i++) {
+          const q = e.next();
+          const all = [q.prompt, q.answer, ...(q.choices ?? []), q.explanation].join(' ');
+          expect(all, all).not.toMatch(/\b(color|favorite|meters?|centimeters?|Mom)\b/);
+          if (c === 'uk') expect(all, all).not.toMatch(/\$\d|\d¢|toonie|quarters? \(25/);
+          if (q.input === 'number') expect(q.answer).toMatch(/^\d+$/);
+          if (q.input === 'choice') expect(q.choices).toContain(q.answer);
+          e.record(q, i % 3 !== 0);
+        }
+      }
+    }
   });
 });
