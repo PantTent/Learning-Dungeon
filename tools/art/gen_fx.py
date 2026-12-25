@@ -567,6 +567,271 @@ def meteor(size, n):
         frames.append(f.img)
     return frames
 
+
+# ---------------------------------------------------------------- monster attacks
+
+PAL.update({
+    'goo':    ['#f0ffd0', '#c8f07a', '#8ad04a', '#5aa838', '#3a7a2a', '#22501e'],
+    'web':    ['#ffffff', '#eeeeF6'.lower(), '#d0d0e0', '#a8a8c0', '#7a7a94', '#50506a'],
+    'spore':  ['#f8e0ff', '#e0b0f0', '#c08ad8', '#9a6ab8', '#6e4a8a', '#463060'],
+    'dust':   ['#f0e0c8', '#d8c0a0', '#b89a78', '#8a7058', '#5a4838'],
+    'blood':  ['#ffffff', '#ffd0d0', '#ff8a8a', '#e04a4a', '#a02a2a', '#601818'],
+    'star':   ['#ffffff', '#fff6b0', '#ffe066', '#f0b020', '#b07a10'],
+    'sonic':  ['#ffffff', '#e8d8ff', '#c0a0ff', '#9a7ae0', '#6a4ab0'],
+})
+
+def claw(size, n):
+    """Three scratch marks swiping down-left, white-hot then red."""
+    frames = []
+    ramp = PAL['blood']
+    for i in range(n):
+        t = i / (n - 1)
+        f = Frame(size)
+        grow = ease_out(min(1, t * 2.2))
+        fade = 255 if t < 0.6 else q_alpha((1 - t) / 0.4)
+        for k in range(3):
+            ox = (k - 1) * size * 0.16
+            x0, y0 = size * 0.78 + ox, size * 0.12
+            x1, y1 = size * 0.22 + ox, size * 0.88
+            L = int(math.hypot(x1 - x0, y1 - y0) * grow)
+            for st in range(L):
+                u = st / max(1, math.hypot(x1 - x0, y1 - y0))
+                x = x0 + (x1 - x0) * u + math.sin(u * math.pi) * size * 0.06
+                y = y0 + (y1 - y0) * u
+                w = 2.2 * math.sin(min(1, u * 1.1) * math.pi) + 0.6
+                for o in range(-int(w), int(w) + 1):
+                    col = ramp[0] if abs(o) < w * 0.4 and t < 0.5 else ramp[2] if abs(o) < w * 0.7 else ramp[4]
+                    if fade:
+                        f.put(x + o, y, hx(col, fade))
+        frames.append(f.img)
+    return frames
+
+def bite(size, n):
+    """Two rows of teeth snapping shut."""
+    frames = []
+    ramp = PAL['white']
+    c = size / 2
+    for i in range(n):
+        t = i / (n - 1)
+        f = Frame(size)
+        gap = size * 0.32 * (1 - ease_out(min(1, t * 2))) + 2
+        fade = 255 if t < 0.65 else q_alpha((1 - t) / 0.35)
+        if not fade:
+            frames.append(f.img)
+            continue
+        for top in (True, False):
+            y = c - gap if top else c + gap
+            for k in range(5):
+                x = size * 0.2 + k * size * 0.15
+                h = size * 0.14
+                for yy in range(int(h)):
+                    w = (1 - yy / h) * size * 0.06
+                    for o in range(-int(w), int(w) + 1):
+                        f.put(x + o, (y + yy) if top else (y - yy), hx(ramp[0] if o <= 0 else ramp[3], fade))
+            # Gum line.
+            for x in range(int(size * 0.14), int(size * 0.86)):
+                f.put(x, y - 1 if top else y + 1, hx(PAL['blood'][3], fade))
+        if 0.3 < t < 0.7:
+            for k in range(6):
+                a = k / 6 * math.tau
+                f.put(c + math.cos(a) * size * 0.4, c + math.sin(a) * size * 0.2, hx(PAL['star'][1]))
+        frames.append(f.img)
+    return frames
+
+def goo_ball(size, pal, phase):
+    """A wobbly blob flying right, with drips behind."""
+    f = Frame(size)
+    ramp = PAL[pal]
+    cx, cy = size * 0.6, size * 0.5
+    sq = 1 + 0.15 * math.sin(phase * math.pi / 2)
+    rx, ry = size * 0.22 * sq, size * 0.2 / sq
+    def fn(x, y):
+        d = math.hypot((x - cx) / rx, (y - cy) / ry)
+        if d < 1:
+            light = (x - cx) / rx * -0.4 + (y - cy) / ry * -0.4
+            return ramp_pick(ramp, max(0, min(0.999, d * 0.6 + 0.25 - light * 0.5)))
+        return None
+    f.field(fn)
+    f.fat(cx - rx * 0.35, cy - ry * 0.45, hx('#ffffff'))
+    for k in range(3):
+        f.fat(cx - rx - 3 - k * 4, cy + math.sin(phase + k) * 2, hx(ramp[2 + k % 2], 255 - k * 60))
+    return f.img
+
+def splat(size, pal, n, seed=19):
+    """A splash of goo or web that spreads out and drips."""
+    frames = []
+    ramp = PAL[pal]
+    rnd = random.Random(seed)
+    c = size / 2
+    drops = [(rnd.uniform(0, math.tau), rnd.uniform(0.5, 1.0), rnd.uniform(2, 4)) for _ in range(10)]
+    for i in range(n):
+        t = i / (n - 1)
+        f = Frame(size)
+        R = size * 0.26 * ease_out(min(1, t * 2.5))
+        heat = blob_field(c, c, R, 0.3, seed + i, 6)
+        fade = 255 if t < 0.6 else q_alpha((1 - t) / 0.4)
+        if fade:
+            def fn(x, y):
+                h = heat(x, y)
+                if h <= 0:
+                    return None
+                return ramp_pick(ramp, min(0.999, 0.15 + (1 - h) * 0.7), fade)
+            f.field(fn)
+            for (a, sp, r) in drops:
+                d = size * 0.45 * ease_out(t) * sp
+                x, y = c + math.cos(a) * d, c + math.sin(a) * d + t * t * size * 0.15
+                for yy in range(int(-r), int(r) + 1):
+                    for xx in range(int(-r), int(r) + 1):
+                        if xx * xx + yy * yy <= r * r:
+                            f.put(x + xx, y + yy, hx(ramp[2 if xx + yy < 0 else 3], fade))
+        frames.append(f.img)
+    return frames
+
+def web_splat(size, n):
+    """A sticky spider web that spreads over the target."""
+    frames = []
+    ramp = PAL['web']
+    c = size / 2
+    for i in range(n):
+        t = i / (n - 1)
+        f = Frame(size)
+        R = size * 0.46 * ease_out(min(1, t * 2))
+        fade = 255 if t < 0.7 else q_alpha((1 - t) / 0.3)
+        if fade:
+            for k in range(8):
+                a = k / 8 * math.tau
+                for st in range(int(R)):
+                    f.put(c + math.cos(a) * st, c + math.sin(a) * st, hx(ramp[1], fade))
+            for ring in range(1, 4):
+                rr = R * ring / 3.5
+                for k in range(8):
+                    a0, a1 = k / 8 * math.tau, (k + 1) / 8 * math.tau
+                    for st in range(9):
+                        u = st / 8
+                        a = a0 + (a1 - a0) * u
+                        sag = math.sin(u * math.pi) * rr * 0.12
+                        f.put(c + math.cos(a) * (rr - sag), c + math.sin(a) * (rr - sag), hx(ramp[0] if ring == 1 else ramp[2], fade))
+        frames.append(f.img)
+    return frames
+
+def spores(size, n, seed=23):
+    """A puff of purple mushroom spores that swirls and drifts."""
+    frames = []
+    ramp = PAL['spore']
+    rnd = random.Random(seed)
+    c = size / 2
+    puffs = [(rnd.uniform(0, math.tau), rnd.uniform(0.2, 0.9), rnd.uniform(0.08, 0.15)) for _ in range(9)]
+    motes = [(rnd.uniform(0, math.tau), rnd.uniform(0.3, 1.0)) for _ in range(16)]
+    for i in range(n):
+        t = i / (n - 1)
+        f = Frame(size)
+        fade = q_alpha(1.15 - t)
+        if not fade:
+            frames.append(f.img)
+            continue
+        for (a, d, r) in puffs:
+            px = c + math.cos(a + t) * d * size * 0.4 * ease_out(t)
+            py = c + math.sin(a + t) * d * size * 0.3 * ease_out(t) - t * size * 0.1
+            rr = size * r * (0.6 + t)
+            for yy in range(int(py - rr), int(py + rr) + 1):
+                for xx in range(int(px - rr), int(px + rr) + 1):
+                    if math.hypot(xx - px, yy - py) < rr:
+                        sh = 1 if (xx - px) + (yy - py) < 0 else 3
+                        f.put(xx, yy, hx(ramp[sh], min(fade, 200)))
+        for (a, d) in motes:
+            x = c + math.cos(a - t * 2) * d * size * 0.45 * ease_out(t)
+            y = c + math.sin(a - t * 2) * d * size * 0.35 * ease_out(t)
+            f.put(x, y, hx(ramp[0]))
+        frames.append(f.img)
+    return frames
+
+def dust(size, n, seed=29):
+    """A cloud of dust kicked up along the ground (wide and low)."""
+    frames = []
+    ramp = PAL['dust']
+    rnd = random.Random(seed)
+    c = size / 2
+    puffs = [(rnd.uniform(-1, 1), rnd.uniform(0.07, 0.13), rnd.uniform(0, 0.3)) for _ in range(10)]
+    rocks = [(rnd.uniform(-1, 1), rnd.uniform(0.4, 1.0)) for _ in range(8)]
+    for i in range(n):
+        t = i / (n - 1)
+        f = Frame(size)
+        fade = q_alpha(1.1 - t)
+        for (dx, r, up) in puffs:
+            px = c + dx * size * 0.45 * ease_out(min(1, t * 1.5))
+            py = size * 0.75 - (up + t * 0.25) * size * 0.4
+            rr = size * r * (0.6 + t * 0.8)
+            if not fade:
+                continue
+            for yy in range(int(py - rr), int(py + rr) + 1):
+                for xx in range(int(px - rr), int(px + rr) + 1):
+                    if math.hypot(xx - px, yy - py) < rr:
+                        sh = 0 if (xx - px) + (yy - py) < -rr * 0.3 else 1 if (xx - px) + (yy - py) < rr * 0.3 else 2
+                        f.put(xx, yy, hx(ramp[sh], min(fade, 230)))
+        for (dx, sp) in rocks:
+            if t < 0.8:
+                x = c + dx * size * 0.45 * ease_out(t) * sp
+                y = size * 0.75 - math.sin(t * math.pi) * size * 0.35 * sp
+                f.fat(x, y, hx(ramp[3]))
+        frames.append(f.img)
+    return frames
+
+def dizzy(size, n):
+    """Little stars circling (after a big hit or a charge)."""
+    frames = []
+    ramp = PAL['star']
+    c = size / 2
+    for i in range(n):
+        f = Frame(size)
+        for k in range(3):
+            a = i / n * math.tau + k * math.tau / 3
+            x, y = c + math.cos(a) * size * 0.34, c + math.sin(a) * size * 0.14
+            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2)):
+                f.put(x + dx, y + dy, hx(ramp[0] if (dx, dy) == (0, 0) else ramp[2] if abs(dx) + abs(dy) == 1 else ramp[3]))
+        frames.append(f.img)
+    return frames
+
+def sonic(size, n):
+    """A bat's screech: arcs of sound rolling outward to the left."""
+    frames = []
+    ramp = PAL['sonic']
+    c = size / 2
+    for i in range(n):
+        t = i / (n - 1)
+        f = Frame(size)
+        for k in range(3):
+            r = size * (0.12 + 0.3 * ((t + k * 0.33) % 1))
+            al = q_alpha(1 - ((t + k * 0.33) % 1))
+            if not al:
+                continue
+            for st in range(int(r * 2.2)):
+                a = math.pi * 0.7 + st / (r * 2.2) * math.pi * 0.6
+                f.fat(size * 0.85 + math.cos(a) * r, c + math.sin(a) * r, hx(ramp[1 if k == 0 else 2], al))
+        frames.append(f.img)
+    return frames
+
+def rock(size, phase):
+    """A tumbling rock (thrown by golems and giants)."""
+    f = Frame(size)
+    ramp = PAL['rock']
+    cx, cy, R = size / 2, size / 2, size * 0.3
+    a0 = phase * math.pi / 2
+    pts = [(cx + math.cos(a0 + k * math.tau / 7) * R * (0.8 + 0.2 * ((k * 3) % 4) / 3), cy + math.sin(a0 + k * math.tau / 7) * R * (0.8 + 0.2 * ((k * 5) % 4) / 3)) for k in range(7)]
+    def inside(x, y):
+        c = False
+        for k in range(7):
+            (x0, y0), (x1, y1) = pts[k], pts[(k + 1) % 7]
+            if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+                c = not c
+        return c
+    def fn(x, y):
+        if not inside(x, y):
+            return None
+        v = ((x - cx) + (y - cy)) / (R * 2) + 0.45
+        return ramp_pick(ramp, max(0, min(0.999, v)))
+    f.field(fn)
+    return f.img
+
 # ---------------------------------------------------------------- build
 
 def sheet(frames):
@@ -611,6 +876,18 @@ def build():
     add('fx_big_lightning', sparks(128, 'lightning', 9, seed=10), 16)
     add('fx_big_shadow', tendrils(128, 'shadow', 10, seed=15), 15)
     add('fx_big_nature', leaves(128, 10, seed=16), 15)
+    # Monster attacks.
+    add('fx_claw', claw(64, 6), 20)
+    add('fx_bite', bite(64, 6), 20)
+    add('fx_goo_bolt', [goo_ball(32, 'goo', p) for p in range(4)], 12, True)
+    add('fx_goo_splat', splat(64, 'goo', 7), 16)
+    add('fx_web_bolt', [goo_ball(32, 'web', p) for p in range(4)], 12, True)
+    add('fx_web_splat', web_splat(64, 7), 14)
+    add('fx_spores', spores(64, 8), 12)
+    add('fx_dust', dust(64, 7), 14)
+    add('fx_dizzy', dizzy(32, 6), 10, True)
+    add('fx_sonic', sonic(64, 6), 14)
+    add('fx_rock', [rock(32, p) for p in range(4)], 12, True)
     lines = [
         '// Generated by tools/art/gen_fx.py - spell effect sprite sheets.',
         '// Each sheet is one row of square frames.',

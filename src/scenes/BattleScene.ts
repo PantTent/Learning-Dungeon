@@ -1292,13 +1292,7 @@ export class BattleScene extends Phaser.Scene {
     const sp = this.petSprite!;
     const dmg = Math.max(1, Math.round(f.e.atk * rf(0.85, 1.15) * 0.8));
     this.say(tr('{name} {verb} your {pet}!', { name: tr(f.e.def.name), verb: tr(f.e.def.verb), pet: tr(pet.name) }));
-    this.tweens.add({
-      targets: f.sprite,
-      x: sp.x - 90,
-      y: sp.y,
-      duration: 220,
-      ease: 'Quad.In',
-      onComplete: () => {
+    this.monsterMove(f, sp, () => {
         pet.hp = Math.max(0, pet.hp - dmg);
         this.petBar?.set(pet.hp, pet.maxHp);
         this.flash(sp, 0xff4040);
@@ -1314,9 +1308,7 @@ export class BattleScene extends Phaser.Scene {
           p.pet = undefined;
         }
         saveProfile(p);
-        this.tweens.add({ targets: f.sprite, x: f.home.x, y: f.home.y, duration: 300, delay: 100, onComplete: () => this.time.delayedCall(200, done) });
-      },
-    });
+    }, () => this.time.delayedCall(200, done));
   }
 
   private enemyAttack(f: Foe, done: () => void) {
@@ -1335,23 +1327,229 @@ export class BattleScene extends Phaser.Scene {
         ? tr('{name} {verb} {hero}!', { name: tr(f.e.def.name), verb: tr(f.e.def.verb), hero: p.name })
         : `${f.e.def.name} ${f.e.def.verb} you!`,
     );
+    this.monsterMove(f, this.hero, () => {
+      p.hp = Math.max(this.isBoss ? 1 : 0, p.hp - dmg);
+      this.heroHp.set(p.hp, s.maxHp);
+      this.flash(this.hero, 0xff4040);
+      sfx('hurt');
+      this.cameras.main.shake(140, 0.008);
+      this.floatText(this.hero.x, this.hero.y - 60, `-${dmg}`, '#ff6b6b', 30);
+      this.burst(this.hero.x - 10, this.hero.y, 0xff6060, 10);
+      this.knock(this.hero, this.heroHome.x);
+    }, () => this.time.delayedCall(200, done));
+  }
+
+  /** The target gets pushed back a little (to the right) and squashes. */
+  private knock(t: Phaser.GameObjects.Image, homeX: number, big = false) {
+    const sx = t.scaleX;
+    const sy = t.scaleY;
+    this.tweens.add({ targets: t, x: homeX + (big ? 34 : 20), scaleX: sx * 0.9, scaleY: sy * 1.08, duration: 70, yoyo: true, ease: 'Quad.Out', onComplete: () => t.setPosition(homeX, t.y).setScale(sx, sy) });
+    hitStop(this, big ? 90 : 45);
+  }
+
+  // ------------------------------------------------------------ monster attacks
+
+  /** Fly a sprite (or a fallback dot) from one point to another, optionally in an arc. */
+  private monsterShot(key: string, x0: number, y0: number, x1: number, y1: number, ms: number, onHit: () => void, o: { arc?: number; scale?: number; spin?: boolean; tint?: number } = {}) {
+    const b = hasFx(this, key)
+      ? this.add.sprite(x0, y0, key).setScale(o.scale ?? FX_SCALE).setDepth(165).play(key)
+      : this.add.circle(x0, y0, 8, o.tint ?? 0xffffff).setDepth(165);
+    if (o.tint !== undefined && b instanceof Phaser.GameObjects.Sprite) b.setTint(o.tint);
+    const st = { k: 0 };
     this.tweens.add({
-      targets: f.sprite,
-      x: this.hero.x - (this.isBoss ? 160 : 100),
-      y: this.heroHome.y,
-      duration: 220,
-      ease: 'Quad.In',
+      targets: st,
+      k: 1,
+      duration: ms,
+      ease: o.arc ? 'Linear' : 'Quad.In',
+      onUpdate: () => {
+        const x = x0 + (x1 - x0) * st.k;
+        const y = y0 + (y1 - y0) * st.k - Math.sin(st.k * Math.PI) * (o.arc ?? 0);
+        if (o.spin) b.setRotation(st.k * Math.PI * 6);
+        else b.setRotation(Phaser.Math.Angle.Between(b.x, b.y, x, y));
+        b.setPosition(x, y);
+      },
       onComplete: () => {
-        p.hp = Math.max(this.isBoss ? 1 : 0, p.hp - dmg);
-        this.heroHp.set(p.hp, s.maxHp);
-        this.flash(this.hero, 0xff4040);
-        sfx('hurt');
-        this.cameras.main.shake(140, 0.008);
-        this.floatText(this.hero.x, this.hero.y - 60, `-${dmg}`, '#ff6b6b', 30);
-        this.burst(this.hero.x - 10, this.hero.y, 0xff6060, 10);
-        this.tweens.add({ targets: f.sprite, x: f.home.x, y: f.home.y, duration: 300, delay: 100, onComplete: () => this.time.delayedCall(200, done) });
+        b.destroy();
+        onHit();
       },
     });
+  }
+
+  /**
+   * Each kind of monster attacks in its own way: slimes spit goo, spiders shoot
+   * webs, bats screech, boars charge, golems throw rocks, and the bosses have
+   * big special moves. `impact` deals the damage; `done` runs once the
+   * monster is back home.
+   */
+  private monsterMove(f: Foe, tgt: Phaser.GameObjects.Image, impact: () => void, done: () => void) {
+    const sp = f.sprite;
+    const fx0 = sp.x + 30;
+    const fy0 = sp.y - 10;
+    const tx = tgt.x - 10;
+    const ty = tgt.y;
+    const reach = this.isBoss ? 160 : 100;
+    const home = (delay = 100) => this.tweens.add({ targets: sp, x: f.home.x, y: f.home.y, angle: 0, duration: 300, delay, onComplete: done });
+    const lunge = (ms: number, onArrive: () => void, arc = 0) => {
+      const x0 = sp.x;
+      const y0 = sp.y;
+      const x1 = tgt.x - reach;
+      const y1 = tgt.y;
+      const st = { k: 0 };
+      this.tweens.add({
+        targets: st,
+        k: 1,
+        duration: ms,
+        ease: arc ? 'Sine.InOut' : 'Quad.In',
+        onUpdate: () => sp.setPosition(x0 + (x1 - x0) * st.k, y0 + (y1 - y0) * st.k - Math.sin(st.k * Math.PI) * arc),
+        onComplete: onArrive,
+      });
+    };
+    // A quick wind-up so you can see the attack coming.
+    const windUp = (then: () => void) => this.tweens.add({ targets: sp, x: sp.x - 16, scaleY: sp.scaleY * 0.92, duration: 140, yoyo: true, ease: 'Sine.Out', onComplete: then });
+    const at = (key: string, scale = FX_SCALE, extra: Parameters<typeof playFx>[4] = {}) => playFx(this, key, tx, ty - 6, { scale, depth: 168, ...extra });
+    const dizzy = () => {
+      if (!hasFx(this, 'fx_dizzy')) return;
+      const d = this.add.sprite(tgt.x, tgt.y - 60, 'fx_dizzy').setScale(FX_SCALE).setDepth(169).play('fx_dizzy');
+      this.tweens.add({ targets: d, alpha: 0, delay: 700, duration: 300, onComplete: () => d.destroy() });
+    };
+    switch (sp.texture.key) {
+      case 'enemy_slime': {
+        // Squish, then spit a glob of goo.
+        windUp(() => this.monsterShot('fx_goo_bolt', fx0, fy0, tx, ty, 420, () => { at('fx_goo_splat'); impact(); this.time.delayedCall(250, done); }, { arc: 70 }));
+        return;
+      }
+      case 'enemy_spider': {
+        // Shoot a web, then scuttle in and bite.
+        windUp(() => this.monsterShot('fx_web_bolt', fx0, fy0, tx, ty, 360, () => {
+          at('fx_web_splat', FX_SCALE * 1.1);
+          lunge(180, () => { at('fx_bite', FX_SCALE * 0.9); impact(); home(); });
+        }));
+        return;
+      }
+      case 'enemy_bat': {
+        // A screech, then a swoop from above.
+        playFx(this, 'fx_sonic', fx0 + 30, fy0, { scale: FX_SCALE, depth: 168, flipX: true });
+        sfx('shadow');
+        this.time.delayedCall(250, () => lunge(300, () => { at('fx_claw'); impact(); home(); }, -90));
+        return;
+      }
+      case 'enemy_mushroom': {
+        // Hop over and headbutt, puffing spores everywhere.
+        lunge(380, () => { at('fx_spores', FX_SCALE * 1.2); at('fx_hit', 5, { tint: 0xe0b0f0 }); impact(); dizzy(); home(200); }, 90);
+        return;
+      }
+      case 'enemy_rat':
+      case 'enemy_beetle': {
+        // Scurry in fast and bite (or pinch).
+        lunge(170, () => { at('fx_bite', FX_SCALE, sp.texture.key === 'enemy_beetle' ? { tint: 0xc0ffa0 } : {}); impact(); home(); });
+        return;
+      }
+      case 'enemy_wolf':
+      case 'enemy_owlbear': {
+        // Pounce with a big claw swipe.
+        windUp(() => lunge(280, () => {
+          at('fx_claw', FX_SCALE * (sp.texture.key === 'enemy_owlbear' ? 1.4 : 1.1));
+          this.time.delayedCall(90, () => at('fx_claw', FX_SCALE, { flipX: true }));
+          impact();
+          home(180);
+        }, 80));
+        return;
+      }
+      case 'enemy_goblin':
+      case 'enemy_skeleton': {
+        // Dash in and slash.
+        lunge(200, () => { at('fx_slash', FX_SCALE, { tint: sp.texture.key === 'enemy_skeleton' ? 0xe8e8ff : 0xc8ffb0, flipX: true }); impact(); home(); });
+        return;
+      }
+      case 'enemy_boar': {
+        // Paw the ground, then CHARGE in a cloud of dust.
+        this.tweens.add({ targets: sp, x: sp.x - 8, duration: 70, yoyo: true, repeat: 2 });
+        this.time.delayedCall(420, () => {
+          const dust = this.time.addEvent({ delay: 50, repeat: 4, callback: () => playFx(this, 'fx_dust', sp.x - 30, sp.y + 10, { scale: FX_SCALE * 0.8, depth: (sp.depth || 5) - 1 }) });
+          lunge(200, () => { dust.remove(); at('fx_hit', 6, { tint: 0xffe066 }); impact(); this.knock(tgt, tgt === this.hero ? this.heroHome.x : tgt.x, true); dizzy(); home(160); });
+        });
+        return;
+      }
+      case 'enemy_pixie': {
+        // Zap from a distance with sparkly magic.
+        this.tweens.add({ targets: sp, y: sp.y - 30, duration: 200, yoyo: true });
+        this.time.delayedCall(200, () => {
+          this.zap(fx0, fy0 - 30, tx, ty, 220, 0xffa0f0);
+          at('fx_arcane_boom', FX_SCALE * 0.8);
+          impact();
+          this.time.delayedCall(300, done);
+        });
+        return;
+      }
+      case 'enemy_sapling': {
+        // Roots burst out of the ground under the target.
+        windUp(() => {
+          for (let k = 0; k < 3; k++) this.growVine(tgt.x - 30 + k * 30, tgt.y + 46, 90, 10, 1, 260, 167, 6);
+          this.time.delayedCall(200, () => { at('fx_nature_boom', FX_SCALE); playFx(this, 'fx_dust', tgt.x, tgt.y + 20, { scale: FX_SCALE, depth: 166 }); impact(); this.time.delayedCall(300, done); });
+        });
+        return;
+      }
+      case 'enemy_snapper': {
+        // Stretch out and CHOMP.
+        this.tweens.add({ targets: sp, scaleX: sp.scaleX * 1.25, duration: 120, yoyo: true });
+        lunge(220, () => { at('fx_bite', FX_SCALE * 1.3, { tint: 0xc0ff9a }); impact(); home(); });
+        return;
+      }
+      case 'enemy_bandit': {
+        // Fire an arrow.
+        windUp(() => this.monsterShot('fx_hit', fx0, fy0, tx, ty, 260, () => { at('fx_hit', 5, { tint: 0xffe8b0 }); impact(); this.time.delayedCall(250, done); }, { scale: 2, tint: 0xe8d8a0 }));
+        return;
+      }
+      case 'enemy_mossgolem': {
+        // Hurl a big rock.
+        windUp(() => this.monsterShot('fx_rock', fx0, fy0 - 20, tx, ty, 480, () => {
+          playFx(this, 'fx_dust', tx, ty + 10, { scale: FX_SCALE * 1.3, depth: 168 });
+          at('fx_hit', 6, { tint: 0xd8c0a0 });
+          this.cameras.main.shake(200, 0.012);
+          impact();
+          this.time.delayedCall(300, done);
+        }, { arc: 120, scale: FX_SCALE * 1.4, spin: true }));
+        return;
+      }
+      case 'boss_goblin_king': {
+        // Grukk leaps high and SMASHES down; rocks fall from the ceiling.
+        sfx('roar');
+        lunge(520, () => {
+          this.cameras.main.shake(380, 0.022);
+          cameraPunch(this, 1.06, 100);
+          playFx(this, 'fx_dust', tx, ty + 20, { scale: FX_SCALE * 2.2, depth: 168 });
+          at('fx_hit', 8, { tint: 0xffe066 });
+          impact();
+          this.knock(tgt, tgt === this.hero ? this.heroHome.x : tgt.x, true);
+          dizzy();
+          for (let k = 0; k < 4; k++) {
+            const rx = tx + Phaser.Math.Between(-90, 90);
+            this.time.delayedCall(80 + k * 90, () => this.monsterShot('fx_rock', rx, -30, rx, ty + 30, 320, () => playFx(this, 'fx_dust', rx, ty + 36, { scale: FX_SCALE * 0.8, depth: 167 }), { scale: FX_SCALE, spin: true }));
+          }
+          home(500);
+        }, 200);
+        return;
+      }
+      case 'boss_treant': {
+        // Gnarlroot sends a storm of leaves, then giant roots smash up from below.
+        sfx('roar');
+        this.tweens.add({ targets: sp, angle: -6, duration: 300, yoyo: true });
+        playFx(this, 'fx_big_nature', tx, ty, { scale: FX_SCALE * 1.2, depth: 167 });
+        for (let k = 0; k < 5; k++) this.growVine(tgt.x - 70 + k * 35, tgt.y + 50, 140, 14, 1.2, 320, 168, 9);
+        this.time.delayedCall(330, () => {
+          this.cameras.main.shake(320, 0.02);
+          playFx(this, 'fx_nature_boom', tx, ty, { scale: FX_SCALE * 1.6, depth: 169 });
+          playFx(this, 'fx_dust', tx, ty + 30, { scale: FX_SCALE * 1.8, depth: 166 });
+          impact();
+          this.knock(tgt, tgt === this.hero ? this.heroHome.x : tgt.x, true);
+          this.time.delayedCall(500, done);
+        });
+        return;
+      }
+      default: {
+        lunge(220, () => { at('fx_hit', 5); impact(); home(); });
+      }
+    }
   }
 
   /** Pick a potion to drink; drinking uses your turn. */

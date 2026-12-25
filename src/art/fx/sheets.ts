@@ -27,6 +27,17 @@ import bigHoly from './big_holy.png';
 import bigLightning from './big_lightning.png';
 import bigShadow from './big_shadow.png';
 import bigNature from './big_nature.png';
+import claw from './claw.png';
+import bite from './bite.png';
+import gooBolt from './goo_bolt.png';
+import gooSplat from './goo_splat.png';
+import webBolt from './web_bolt.png';
+import webSplat from './web_splat.png';
+import spores from './spores.png';
+import dust from './dust.png';
+import dizzy from './dizzy.png';
+import sonic from './sonic.png';
+import rock from './rock.png';
 
 export interface FxSheet { key: string; url: string; size: number; frames: number; fps: number; loop: boolean }
 
@@ -58,4 +69,15 @@ export const FX_SHEETS: FxSheet[] = [
   { key: 'fx_big_lightning', url: bigLightning, size: 128, frames: 9, fps: 16, loop: false },
   { key: 'fx_big_shadow', url: bigShadow, size: 128, frames: 10, fps: 15, loop: false },
   { key: 'fx_big_nature', url: bigNature, size: 128, frames: 10, fps: 15, loop: false },
+  { key: 'fx_claw', url: claw, size: 64, frames: 6, fps: 20, loop: false },
+  { key: 'fx_bite', url: bite, size: 64, frames: 6, fps: 20, loop: false },
+  { key: 'fx_goo_bolt', url: gooBolt, size: 32, frames: 4, fps: 12, loop: true },
+  { key: 'fx_goo_splat', url: gooSplat, size: 64, frames: 7, fps: 16, loop: false },
+  { key: 'fx_web_bolt', url: webBolt, size: 32, frames: 4, fps: 12, loop: true },
+  { key: 'fx_web_splat', url: webSplat, size: 64, frames: 7, fps: 14, loop: false },
+  { key: 'fx_spores', url: spores, size: 64, frames: 8, fps: 12, loop: false },
+  { key: 'fx_dust', url: dust, size: 64, frames: 7, fps: 14, loop: false },
+  { key: 'fx_dizzy', url: dizzy, size: 32, frames: 6, fps: 10, loop: true },
+  { key: 'fx_sonic', url: sonic, size: 64, frames: 6, fps: 14, loop: false },
+  { key: 'fx_rock', url: rock, size: 32, frames: 4, fps: 12, loop: true },
 ];
