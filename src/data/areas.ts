@@ -22,6 +22,8 @@ export interface Theme {
   torchGlow?: number;
   /** Volcano: lava glow and rising embers. */
   lava?: boolean;
+  /** Uses the hi-res upgraded art (see battle/caveArt.ts). */
+  hd?: 'caverns';
   /** What the boss door looks like when it is still locked. */
   gateText?: string;
 }
@@ -63,6 +65,7 @@ export const AREAS: AreaDef[] = [
       bossDoor: 'tile_door',
       spring: 'tile_fountain',
       deco: [],
+      hd: 'caverns',
       outdoor: false,
       bg: 0x0d0a14,
       music: 'dungeon',

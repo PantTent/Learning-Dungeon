@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { EDGE, flame, hasCaveArt, PROP } from '../battle/caveArt';
+import { FX_SCALE } from '../battle/fx';
 import { FREE_LIMITS } from '../hub/games';
 import { fullGame } from '../hub/ownership';
 import { fullGamePrompt } from '../ui/unlockPrompt';
@@ -205,6 +207,7 @@ export class DungeonScene extends Phaser.Scene {
   private drawMap() {
     const { map } = this.world;
     const th = this.area().theme;
+    if (th.hd === 'caverns' && hasCaveArt(this)) return this.drawCaveMap();
     // Only walls right next to a room or path are drawn; everything else is empty darkness.
     const nearFloor = (x: number, y: number) => {
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (map.tiles[y + dy]?.[x + dx] === FLOOR) return true;
@@ -267,6 +270,92 @@ export class DungeonScene extends Phaser.Scene {
     }
   }
 
+  /** The upgraded (hi-res) cave: seamless stone, mossy flagstones, glowing mushrooms and crystals, real flames, fog. */
+  private drawCaveMap() {
+    const { map } = this.world;
+    const isFloor = (x: number, y: number) => map.tiles[y]?.[x] === FLOOR;
+    const nearFloor = (x: number, y: number) => {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (isFloor(x + dx, y + dy)) return true;
+      return false;
+    };
+    const HD = 2; // 24-px art shown at 2x = one 48-px tile
+    const img = (x: number, y: number, key: string, frame: number, depth = 0) => this.add.image(x * TS, y * TS, key, frame).setOrigin(0).setScale(HD).setDepth(depth);
+    const hash = (x: number, y: number, k: number) => ((x * 73856093) ^ (y * 19349663) ^ (k * 83492791)) >>> 0;
+    const busy = new Set<string>();
+    const mark = (pt?: Pt) => pt && busy.add(`${pt.x},${pt.y}`);
+    mark(map.exit); mark(map.portal); mark(map.boss);
+    if (map.camp) [map.camp.fire, map.camp.fountain, map.camp.merchant, map.camp.dummy].forEach(mark);
+    map.chests.forEach(mark);
+    for (let y = 0; y < map.h; y++) {
+      for (let x = 0; x < map.w; x++) {
+        const fl = isFloor(x, y);
+        if (!fl && !nearFloor(x, y)) continue;
+        const frame = (y % 8) * 8 + (x % 8);
+        if (fl) {
+          img(x, y, 'cave_floor', frame);
+          // Soft shadows where the floor meets the walls.
+          if (!isFloor(x, y - 1)) img(x, y, 'cave_edges', EDGE.aoTop, 0.5);
+          if (!isFloor(x - 1, y)) img(x, y, 'cave_edges', EDGE.aoL, 0.5);
+          if (!isFloor(x + 1, y)) img(x, y, 'cave_edges', EDGE.aoR, 0.5);
+          if (!isFloor(x, y + 1)) img(x, y, 'cave_edges', EDGE.aoB, 0.5);
+          // Decorations: glowing mushrooms and crystals by the walls, pebbles and bones.
+          const key = `${x},${y}`;
+          if (busy.has(key) || this.isObstacle({ x, y })) continue;
+          const h = hash(x, y, 1) % 100;
+          const byWall = !isFloor(x, y - 1) || !isFloor(x - 1, y) || !isFloor(x + 1, y);
+          const cx = x * TS + TS / 2;
+          const cy = y * TS + TS / 2;
+          if (!isFloor(x, y - 1) && h < 14) {
+            this.add.image(cx, y * TS + 14, 'cave_props', h % 2 ? PROP.crystalA : PROP.crystalB).setScale(HD).setDepth(1);
+            this.caveGlow(cx, y * TS + 10, 0xb070ff, 4, 70);
+          } else if (byWall && h < 24) {
+            this.add.image(cx, cy, 'cave_props', h % 2 ? PROP.mushCyan : PROP.mushBlue).setScale(HD).setDepth(1);
+            this.caveGlow(cx, cy + 6, h % 2 ? 0x5af0dc : 0x78c8ff, 3, 55);
+          } else if (h > 90) {
+            this.add.image(cx, cy, 'cave_props', h > 97 ? PROP.bone : PROP.pebbles).setScale(HD).setDepth(1);
+          }
+        } else if (isFloor(x, y + 1)) {
+          img(x, y, 'cave_face', x % 8);
+        } else {
+          img(x, y, 'cave_top', frame);
+          if (isFloor(x - 1, y)) img(x, y, 'cave_edges', EDGE.rimL, 0.2);
+          if (isFloor(x + 1, y)) img(x, y, 'cave_edges', EDGE.rimR, 0.2);
+          if (isFloor(x, y - 1)) img(x, y, 'cave_edges', EDGE.rimT, 0.2);
+        }
+      }
+    }
+    // Wall torches: an iron bracket with a real, flickering flame.
+    for (let y = 1; y < map.h - 1; y++) {
+      for (let x = 0; x < map.w; x++) {
+        if (!isFloor(x, y) && isFloor(x, y + 1) && (x * 31 + y * 17) % 6 === 0) {
+          const tx = x * TS + TS / 2;
+          const ty = y * TS + TS / 2;
+          this.add.image(tx, ty, 'cave_props', PROP.bracket).setScale(HD).setDepth(2);
+          flame(this, tx, ty + 2, FX_SCALE * 0.3, 3, x + y);
+          this.glowSpots.push({ x: tx, y: ty + 20, r: 230, flicker: x * 3.1 + y });
+          const glow = this.add.image(tx, ty - 6, 'glow').setScale(9).setTint(0xffa040).setAlpha(0.25).setDepth(1).setBlendMode('ADD');
+          this.tweens.add({ targets: glow, alpha: 0.4, scale: 10, duration: 500 + ((x * y) % 300), yoyo: true, repeat: -1 });
+          // A few dust motes drifting in the torchlight.
+          for (let k = 0; k < 3; k++) {
+            const d = this.add.image(tx + Phaser.Math.Between(-50, 50), ty + Phaser.Math.Between(10, 90), 'dot').setTint(0xffe0b0).setScale(0.3).setBlendMode('ADD').setDepth(25);
+            this.tweens.add({ targets: d, x: d.x + Phaser.Math.Between(-30, 30), y: d.y - Phaser.Math.Between(20, 50), alpha: { from: 0, to: 0.7 }, duration: Phaser.Math.Between(2000, 4000), yoyo: true, repeat: -1 });
+          }
+        }
+      }
+    }
+    // Low fog drifting through the cave, and darker corners.
+    const fog = this.add.tileSprite(0, 0, map.w * TS, map.h * TS, 'cave_fog').setOrigin(0).setTileScale(2).setAlpha(0.35).setDepth(26);
+    this.tweens.add({ targets: fog, tilePositionX: 256, duration: 40000, repeat: -1 });
+    this.add.image(0, 0, 'cave_vignette').setOrigin(0).setScale(2).setScrollFactor(0).setDepth(899);
+  }
+
+  /** A small coloured glow that pulses and lights up the darkness a little. */
+  private caveGlow(x: number, y: number, color: number, scale: number, r: number) {
+    this.glowSpots.push({ x, y, r, flicker: x * 0.13 + y });
+    const g = this.add.image(x, y, 'glow').setScale(scale).setTint(color).setAlpha(0.18).setDepth(1).setBlendMode('ADD');
+    this.tweens.add({ targets: g, alpha: 0.32, duration: 1200 + ((x + y) % 700), yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  }
+
   /** A soft pulsing orange glow (lava), which also lights up the darkness. */
   private lavaGlow(x: number, y: number, r: number) {
     this.glowSpots.push({ x, y, r, flicker: x * 0.37 + y });
@@ -306,7 +395,13 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     if (map.camp) {
-      const fire = at(map.camp.fire, 'tile_campfire');
+      const hdFire = th.hd === 'caverns' && hasCaveArt(this);
+      const fire = hdFire ? at(map.camp.fire, 'cave_props', 3).setFrame(PROP.fireRing).setScale(2) : at(map.camp.fire, 'tile_campfire');
+      if (hdFire) {
+        flame(this, fire.x - 7, fire.y + 10, FX_SCALE * 0.4, 5, 1);
+        flame(this, fire.x + 7, fire.y + 10, FX_SCALE * 0.36, 5, 3);
+        flame(this, fire.x, fire.y + 12, FX_SCALE * 0.5, 6, 0);
+      }
       const glow = this.add.image(fire.x, fire.y, 'glow').setScale(14).setTint(0xff9a40).setAlpha(0.3).setBlendMode('ADD').setDepth(3);
       this.tweens.add({ targets: glow, alpha: 0.45, scale: 15, duration: 400, yoyo: true, repeat: -1 });
       at(map.camp.fountain, th.spring);
