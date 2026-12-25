@@ -1,5 +1,5 @@
 import type { ClassDef, OffhandType, StatKey, WeaponType } from './classes';
-import { chance, pick, rf, uid, weighted } from '../util/rng';
+import { pick, rf, uid, weighted } from '../util/rng';
 
 export type Slot = 'head' | 'chest' | 'legs' | 'hands' | 'feet' | 'neck' | 'ring1' | 'ring2' | 'mainhand' | 'offhand';
 export const SLOTS: Slot[] = ['head', 'neck', 'chest', 'hands', 'legs', 'feet', 'ring1', 'ring2', 'mainhand', 'offhand'];
@@ -154,10 +154,11 @@ export function makeItem(ilvl: number, opts: { rarity?: Rarity; cls?: ClassDef; 
     if (kind === 'offhand' && opts.cls && !opts.cls.offhands.length) kind = 'armor';
     if (kind === 'armor') base = pick(['head', 'chest', 'legs', 'hands', 'feet'] as ArmorType[]);
     else if (kind === 'jewelry') base = pick(['ring', 'ring', 'neck'] as JewelryType[]);
+    // Weapons and off-hands are always ones the hero's class can use.
     else if (kind === 'weapon') {
-      base = opts.cls && (opts.boss || chance(0.8)) ? pick(opts.cls.weapons) : pick([...ONE_HANDED, ...TWO_HANDED]);
+      base = opts.cls ? pick(opts.cls.weapons) : pick([...ONE_HANDED, ...TWO_HANDED]);
     } else {
-      base = opts.cls && opts.cls.offhands.length && (opts.boss || chance(0.8)) ? pick(opts.cls.offhands) : pick(['shield', 'tome'] as OffhandType[]);
+      base = opts.cls && opts.cls.offhands.length ? pick(opts.cls.offhands) : pick(['shield', 'tome'] as OffhandType[]);
     }
   }
   const r = RARITY[rarity];
@@ -171,12 +172,13 @@ export function makeItem(ilvl: number, opts: { rarity?: Rarity; cls?: ClassDef; 
   const af = ARMOR_FACTOR[base];
   if (af) item.armor = Math.round((ilvl * 2 + 4) * af * r.mult * rf(0.9, 1.1));
 
-  // Pick stats: favor the class main stat + stamina when we know the class.
-  const pool: StatKey[] = ['str', 'int', 'agi', 'sta', 'sta', 'crit'];
-  if (af) pool.push('armor');
-  if (opts.cls) pool.push(opts.cls.primary, opts.cls.primary, opts.cls.primary);
+  // Pick stats. For a hero, only stats their class uses: its main stat
+  // (Strength, Intellect or Dexterity), Stamina, Crit and Armor - so a mage
+  // never finds Strength gear and every item is easy to compare.
+  const pool: StatKey[] = opts.cls ? classStatPool(opts.cls, !!af) : ['str', 'int', 'agi', 'sta', 'sta', 'crit', ...(af ? (['armor'] as StatKey[]) : [])];
   const chosen: StatKey[] = [];
-  while (chosen.length < r.stats) {
+  const kinds = new Set(pool).size;
+  while (chosen.length < Math.min(r.stats, kinds)) {
     const s = pick(pool);
     if (!chosen.includes(s)) chosen.push(s);
   }
@@ -205,6 +207,13 @@ export function makeItem(ilvl: number, opts: { rarity?: Rarity; cls?: ClassDef; 
   }
   item.value = Math.round((ilvl * 3 + 4) * (1 + r.rank * 1.5));
   return item;
+}
+
+/** Stats a class can use, as a weighted pool (main stat most often). */
+export function classStatPool(cls: ClassDef, armorPiece: boolean): StatKey[] {
+  const pool: StatKey[] = [cls.primary, cls.primary, cls.primary, 'sta', 'sta', 'crit'];
+  if (armorPiece) pool.push('armor');
+  return pool;
 }
 
 /** A simple starter item (common, no frills). */

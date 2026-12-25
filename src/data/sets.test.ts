@@ -1,4 +1,6 @@
-import { activeSetBonus, makeSetItem, SETS, setCounts } from './sets';
+import { activeSetBonus, makeSetItem, pickSet, SET_DROP, SETS, setCounts } from './sets';
+import { CLASSES } from './classes';
+import { isOffhand, isWeapon, makeItem } from './items';
 import { getClass } from './classes';
 import { derive, newProfile } from '../state/profile';
 import type { Item } from './items';
@@ -40,5 +42,34 @@ describe('item sets', () => {
     const it = makeSetItem(12, getClass('mage'), SETS[0]);
     expect(it.set).toBe(SETS[0].id);
     expect(it.name.startsWith(SETS[0].name)).toBe(true);
+  });
+});
+
+describe('loot fits the class', () => {
+  for (const cls of CLASSES) {
+    it(`${cls.name} only finds stats and weapons it can use`, () => {
+      const ok = new Set([cls.primary, 'sta', 'crit', 'armor']);
+      for (let i = 0; i < 1500; i++) {
+        const it = i % 5 === 0 ? makeSetItem(1 + (i % 30), cls) : makeItem(1 + (i % 30), { cls, boss: i % 7 === 0 });
+        for (const k of Object.keys(it.stats)) expect(ok.has(k as never), `${it.name}: ${k}`).toBe(true);
+        if (isWeapon(it.base)) expect(cls.weapons).toContain(it.base);
+        if (isOffhand(it.base)) expect(cls.offhands).toContain(it.base);
+        expect(Object.keys(it.stats).length).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  it('set pieces drop from bosses, Elite and Legendary monsters', () => {
+    expect(SET_DROP.boss).toBeGreaterThan(0);
+    expect(SET_DROP.elite).toBeGreaterThan(0);
+    expect(SET_DROP.legendary).toBeGreaterThan(SET_DROP.elite);
+  });
+
+  it('new set pieces usually join the set the hero is collecting', () => {
+    const wild = SETS.find((s) => s.id === 'wild')!;
+    const owned = [makeSetItem(10, undefined, wild), makeSetItem(10, undefined, wild)];
+    const hits = Array.from({ length: 1000 }, () => pickSet(owned).id === 'wild').filter(Boolean).length;
+    expect(hits).toBeGreaterThan(550);
+    expect(SETS).toContain(pickSet([]));
   });
 });

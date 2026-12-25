@@ -9,7 +9,7 @@ import { openPotionMenu } from '../ui/potionMenu';
 import { MAX_CHOSEN, randomPower, chosenFamilies, chosenSpells, familyOf, petHealthShare } from '../data/spells';
 import { spellLabel } from '../ui/spellText';
 import { ICON, itemColor, itemCss, makeItem, RARITY, STAT_LABEL, type Item, type Rarity } from '../data/items';
-import { makeSetItem } from '../data/sets';
+import { makeSetItem, pickSet, SET_DROP } from '../data/sets';
 import { QuestionEngine } from '../questions/engine';
 import { BAG_SIZE, classOf, current, derive, gainXp, LEVEL_CAP, manaRegen, saveProfile } from '../state/profile';
 import { worldState } from '../state/world';
@@ -44,12 +44,18 @@ function fitLabel(b: { label: Phaser.GameObjects.Text }, w: number, h: number, s
   }
 }
 
+/** Everything the hero owns (worn and in the bag), to pick which set a new piece joins. */
+function ownedItems(): Item[] {
+  const p = current();
+  return [...Object.values(p.equipped).filter((it): it is Item => !!it), ...p.bag];
+}
+
 /**
  * Loot from rare spawns: better odds than normal monsters, but still a roll.
- * Legendary rare spawns can drop set pieces.
+ * Elite and Legendary rare spawns can drop set pieces.
  */
 function rareLoot(tier: RareTier, ilvl: number, cls: ClassDef): Item[] {
-  if (tier === 3 && chance(0.25)) return [makeSetItem(ilvl, cls)];
+  if ((tier === 3 && chance(SET_DROP.legendary)) || (tier === 2 && chance(SET_DROP.elite))) return [makeSetItem(ilvl, cls, pickSet(ownedItems()))];
   const odds: Record<RareTier, [number, Partial<Record<Rarity, number>>]> = {
     1: [0.6, { uncommon: 50, rare: 40, epic: 10 }],
     2: [0.85, { uncommon: 20, rare: 55, epic: 23, legendary: 2 }],
@@ -1735,6 +1741,8 @@ export class BattleScene extends Phaser.Scene {
     if (this.isBoss) {
       const boss = this.area().boss;
       loot.push(makeItem(boss.level, { cls, boss: true, lootName: boss.lootName }), makeItem(boss.level, { cls, boss: true, lootName: boss.lootName }));
+      // Bosses often carry a set piece too.
+      if (chance(SET_DROP.boss)) loot.push(makeSetItem(boss.level, cls, pickSet(ownedItems())));
       p.bossKills++;
       p.bossesBeaten = [...new Set([...(p.bossesBeaten ?? []), boss.id])];
       this.potionLoot.push(this.randomPotion(boss.level, 'hp'), this.randomPotion(boss.level));

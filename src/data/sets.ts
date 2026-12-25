@@ -1,5 +1,5 @@
 // Item sets: wear 3, 4 or all 5 pieces of the same set for growing bonuses.
-// Set pieces only drop from Legendary rare spawns, so they are special.
+// Set pieces drop from bosses and from Elite and Legendary rare spawns.
 import type { ClassDef } from './classes';
 import { BASE_NAME, makeItem, type ArmorType, type Item } from './items';
 import { pick } from '../util/rng';
@@ -38,6 +38,20 @@ export const SETS: SetDef[] = [
 
 export function setOf(item: Item | null | undefined): SetDef | undefined {
   return item?.set ? SETS.find((s) => s.id === item.set) : undefined;
+}
+
+/** Chance of a set piece: Elite and Legendary rare spawns, and bosses. */
+export const SET_DROP = { elite: 0.15, legendary: 0.4, boss: 0.6 };
+
+/**
+ * Which set a new piece belongs to. Usually (60%) the set the hero already has
+ * the most pieces of, so collecting 3, 4 and 5 pieces is possible; otherwise any set.
+ */
+export function pickSet(owned: Item[]): SetDef {
+  const counts = setCounts(Object.fromEntries(owned.map((it, i) => [i, it])));
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  const mine = best && SETS.find((s) => s.id === best[0]);
+  return mine && Math.random() < 0.6 ? mine : pick(SETS);
 }
 
 /** A random piece of a random set, as strong as an Epic item of this level. */
