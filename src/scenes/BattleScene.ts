@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { cameraPunch, flyBolt, FX_SCALE, hasFx, hitStop, playFx, resetTimeScale, SCHOOL_FX } from '../battle/fx';
 import { CLASSES, type ClassDef, type Fx, type PowerDef, type SkillDef } from '../data/classes';
 import { makeEnemy, RARE_TIERS, xpFor, type EnemyInstance, type RareTier } from '../data/enemies';
 import { AREAS, areaOf, type AreaDef } from '../data/areas';
@@ -117,6 +118,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create(data: BattleData) {
+    resetTimeScale(this);
     this.data0 = data;
     this.foes = [];
     this.pips = [];
@@ -1073,7 +1075,7 @@ export class BattleScene extends Phaser.Scene {
       this.nextPower = undefined;
       this.powerAnim(pw, target, () => {
         const r = this.calcDamage(sk, target, correct);
-        this.hit(target, r, correct, sk.fx);
+        this.hit(target, r, correct, sk.fx, true);
         this.floatText(target.sprite.x, target.sprite.y - 140, correct ? tr('x3 POWER!') : tr('x1.5 (half power)'), correct ? pw.css : '#ffb36b', 26);
         this.time.delayedCall(500, after);
       });
@@ -1095,6 +1097,7 @@ export class BattleScene extends Phaser.Scene {
           p.hp = Math.min(s.maxHp, p.hp + amt);
           this.heroHp.set(p.hp, s.maxHp);
           this.sparkle(this.hero, FX_COLOR.heal);
+          playFx(this, 'fx_heal', this.hero.x, this.hero.y - 20, { depth: 12 });
           sfx('heal');
           this.floatText(this.hero.x, this.hero.y - 60, `+${amt}`, '#7dff9a', 34);
           after();
@@ -1665,7 +1668,7 @@ export class BattleScene extends Phaser.Scene {
           return;
         }
         if (sk.anim === 'orb') {
-          this.bigOrb(list[0].sprite, sk.fx === 'arcane' ? 0x9a3aff : color, onHit);
+          this.bigOrb(list[0].sprite, sk.fx === 'arcane' ? 0x9a3aff : color, onHit, sk.fx);
           return;
         }
         let landed = 0;
@@ -1675,7 +1678,7 @@ export class BattleScene extends Phaser.Scene {
               ? this.arrow(this.hero, f.sprite, () => ++landed === list.length && onHit())
               : sk.fx === 'lightning'
                 ? this.lightning(this.hero, f.sprite, () => ++landed === list.length && onHit())
-                : this.projectile(this.hero, f.sprite, color, () => ++landed === list.length && onHit()),
+                : this.projectile(this.hero, f.sprite, color, () => ++landed === list.length && onHit(), sk.fx),
           ),
         );
         if (sk.fx === 'frost' || sk.fx === 'nature' || sk.fx === 'fel') this.cameras.main.flash(120, (color >> 16) & 255, (color >> 8) & 255, color & 255, false);
@@ -1683,7 +1686,7 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  private hit(f: Foe, r: { dmg: number; crit: boolean }, correct: boolean, fx: Fx) {
+  private hit(f: Foe, r: { dmg: number; crit: boolean }, correct: boolean, fx: Fx, power = false) {
     sfx(r.crit ? 'crit' : 'hit');
     f.e.hp = Math.max(0, f.e.hp - r.dmg);
     f.bar.set(f.e.hp, f.e.maxHp);
@@ -1692,9 +1695,31 @@ export class BattleScene extends Phaser.Scene {
       this.time.delayedCall(450, () => f.bar.set(f.e.hp, f.e.maxHp));
     }
     this.flash(f.sprite, 0xffffff);
-    this.burst(f.sprite.x, f.sprite.y, FX_COLOR[fx], r.crit ? 26 : 14);
-    this.tweens.add({ targets: f.sprite, x: f.home.x - 12, duration: 50, yoyo: true, repeat: 2 });
+    // The spell's own impact (a fireball explodes, ice shatters...), drawn in finer pixels.
+    const sch = SCHOOL_FX[fx];
+    if (sch) {
+      const big = power || r.crit;
+      playFx(this, power ? sch.big : sch.boom, f.sprite.x, f.sprite.y - 6, {
+        depth: 165,
+        tint: sch.tint,
+        scale: power ? FX_SCALE * (this.isBoss ? 1.4 : 1.1) : FX_SCALE * (big ? 1.35 : 1),
+        rotation: fx === 'slash' ? Phaser.Math.FloatBetween(-0.6, 0.6) : 0,
+      });
+    }
+    playFx(this, 'fx_hit', f.sprite.x + Phaser.Math.Between(-14, 14), f.sprite.y - 10 + Phaser.Math.Between(-14, 14), { depth: 166, tint: FX_COLOR[fx], scale: r.crit ? 4 : 3 });
+    this.burst(f.sprite.x, f.sprite.y, FX_COLOR[fx], r.crit ? 16 : 8);
+    // Knocked back, squashed, then springs back.
+    const sx = f.sprite.scaleX;
+    const sy = f.sprite.scaleY;
+    this.tweens.add({ targets: f.sprite, x: f.home.x - (power ? 44 : r.crit ? 32 : 20), scaleX: sx * 1.12, scaleY: sy * 0.9, duration: 70, yoyo: true, ease: 'Quad.Out', onComplete: () => f.sprite.setScale(sx, sy) });
+    // A tiny freeze makes a hit feel strong.
+    hitStop(this, power ? 150 : r.crit ? 110 : correct ? 50 : 0);
+    if (power) {
+      cameraPunch(this, 1.08, 110);
+      this.cameras.main.shake(320, 0.018);
+    }
     if (r.crit) {
+      cameraPunch(this, 1.06);
       this.cameras.main.shake(220, 0.014);
       this.floatText(f.sprite.x, f.sprite.y - 110, tr('CRITICAL!'), '#ffd24a', 24);
     }
@@ -2255,7 +2280,9 @@ export class BattleScene extends Phaser.Scene {
         const shard = this.add.container(hx, hy).setDepth(162).setRotation(ang).setScale(0.3);
         shard.add([
           this.add.image(0, 0, 'glow').setScale(4, 1.6).setTint(0x8fd8ff).setBlendMode('ADD'),
-          this.add.triangle(0, 0, -26, -9, 30, 0, -26, 9, 0xbfe8ff).setStrokeStyle(2, 0xffffff),
+          hasFx(this, 'fx_frost_bolt')
+            ? this.add.sprite(0, 0, 'fx_frost_bolt').setScale(FX_SCALE * 0.9).play('fx_frost_bolt')
+            : this.add.triangle(0, 0, -26, -9, 30, 0, -26, 9, 0xbfe8ff).setStrokeStyle(2, 0xffffff),
         ]);
         const trail = this.add.particles(0, 0, 'dot', { follow: shard, speed: 30, lifespan: 380, scale: { start: 1, end: 0 }, tint: [0xffffff, 0x8fd8ff], blendMode: 'ADD', frequency: 10 }).setDepth(161);
         this.tweens.add({ targets: shard, scale: 1.2, duration: 200, ease: 'Back.Out' });
@@ -2294,8 +2321,11 @@ export class BattleScene extends Phaser.Scene {
         const n = 5;
         let landed = 0;
         for (let i = 0; i < n; i++) {
-          const m = this.add.image(hx, hy, 'glow').setScale(1.8).setTint(0xd07aff).setBlendMode('ADD').setDepth(162);
-          const core = this.add.circle(hx, hy, 5, 0xffffff).setDepth(163);
+          const sprite = hasFx(this, 'fx_arcane_bolt');
+          const m: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite = sprite
+            ? this.add.sprite(hx, hy, 'fx_arcane_bolt').setScale(2).setDepth(162).play('fx_arcane_bolt')
+            : this.add.image(hx, hy, 'glow').setScale(1.8).setTint(0xd07aff).setBlendMode('ADD').setDepth(162);
+          const core = this.add.circle(hx, hy, 5, 0xffffff).setDepth(163).setVisible(!sprite);
           const trail = this.add.particles(0, 0, 'dot', { follow: m, speed: 10, lifespan: 300, scale: { start: 0.9, end: 0 }, tint: [0xd07aff, 0xffffff], blendMode: 'ADD', frequency: 12 }).setDepth(161);
           const bend = (i - 2) * 70;
           const st = { k: 0 };
@@ -2308,6 +2338,7 @@ export class BattleScene extends Phaser.Scene {
             onUpdate: () => {
               const x = hx + (tx - hx) * st.k;
               const y = hy + (ty - hy) * st.k + Math.sin(st.k * Math.PI) * bend;
+              if (sprite) m.setRotation(Phaser.Math.Angle.Between(m.x, m.y, x, y));
               m.setPosition(x, y);
               core.setPosition(x, y);
             },
@@ -2352,10 +2383,14 @@ export class BattleScene extends Phaser.Scene {
         this.castPose(() => {});
         const wave = this.add.container(hx - 20, 310).setDepth(166);
         const flames: Phaser.GameObjects.Image[] = [];
+        const fire = hasFx(this, 'fx_fire_bolt');
         for (let k = 0; k < 9; k++) {
-          const f = this.add.image(Phaser.Math.Between(-24, 24), -160 + k * 40, 'glow').setScale(5, 6).setTint(k % 2 ? 0xff7a2a : 0xffb030).setBlendMode('ADD');
+          const f = fire
+            ? this.add.sprite(Phaser.Math.Between(-20, 20), -160 + k * 40, 'fx_fire_bolt').setRotation(-Math.PI / 2).setScale(FX_SCALE * 1.2).play({ key: 'fx_fire_bolt', startFrame: k % 4 })
+            : this.add.image(Phaser.Math.Between(-24, 24), -160 + k * 40, 'glow').setScale(5, 6).setTint(k % 2 ? 0xff7a2a : 0xffb030).setBlendMode('ADD');
           flames.push(f);
-          this.tweens.add({ targets: f, scaleY: 7.5, scaleX: 4, duration: 120, yoyo: true, repeat: -1, delay: k * 30 });
+          if (fire) this.tweens.add({ targets: f, scaleY: FX_SCALE * 1.5, duration: 140, yoyo: true, repeat: -1, delay: k * 30 });
+          else this.tweens.add({ targets: f, scaleY: 7.5, scaleX: 4, duration: 120, yoyo: true, repeat: -1, delay: k * 30 });
         }
         wave.add(flames);
         const trail = this.add.particles(0, 0, 'dot', { follow: wave, followOffset: { x: 0, y: 0 }, x: { min: -20, max: 20 }, y: { min: -170, max: 170 }, speedY: { min: -120, max: -40 }, lifespan: 500, scale: { start: 1.4, end: 0 }, tint: [0xff7a2a, 0xffe066], blendMode: 'ADD', frequency: 6 }).setDepth(165);
@@ -3182,7 +3217,8 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private projectile(from: Phaser.GameObjects.Image, to: Phaser.GameObjects.Image, color: number, onHit: () => void) {
+  private projectile(from: Phaser.GameObjects.Image, to: Phaser.GameObjects.Image, color: number, onHit: () => void, fx?: Fx) {
+    if (fx && flyBolt(this, fx, from.x - 30, from.y - 10, to.x, to.y, 380, onHit)) return;
     const orb = this.add.image(from.x - 30, from.y - 10, 'glow').setScale(3).setTint(color).setBlendMode('ADD').setDepth(160);
     const core = this.add.image(orb.x, orb.y, 'dot').setScale(1.2).setDepth(161);
     const trail = this.add.particles(0, 0, 'dot', {
@@ -3211,9 +3247,22 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** A big glowing ball (Fireball, Arcane Blast) that explodes on impact. */
-  private bigOrb(to: Phaser.GameObjects.Image, color: number, onHit: () => void) {
+  private bigOrb(to: Phaser.GameObjects.Image, color: number, onHit: () => void, fx?: Fx) {
     const x0 = this.hero.x - 40;
     const y0 = this.hero.y - 20;
+    if (fx && SCHOOL_FX[fx]?.bolt) {
+      // Charge up a big bolt in front of the hero, then throw it.
+      const glow = this.add.image(x0, y0, 'glow').setScale(0.5).setTint(color).setBlendMode('ADD').setDepth(160);
+      this.tweens.add({ targets: glow, scale: 6, alpha: 0.6, duration: 300, ease: 'Back.Out' });
+      this.time.delayedCall(320, () => {
+        glow.destroy();
+        flyBolt(this, fx, x0, y0, to.x, to.y, 420, () => {
+          this.cameras.main.shake(160, 0.008);
+          onHit();
+        }, FX_SCALE * 2);
+      });
+      return;
+    }
     const orb = this.add.image(x0, y0, 'glow').setScale(0.5).setTint(color).setBlendMode('ADD').setDepth(160);
     const core = this.add.circle(x0, y0, 4, color).setDepth(161);
     const shine = this.add.circle(x0, y0, 2, 0xffffff).setDepth(162);
