@@ -218,4 +218,13 @@ export const FR_MENUS: Record<string, string> = {
   "Tap each yellow dot to count the corners!": "Touche chaque point jaune pour compter les sommets!",
   "You counted all the sides!": "Tu as compté tous les côtés!",
   "You counted all the corners!": "Tu as compté tous les sommets!",
+  "MEGA CAST!": "MÉGA SORT!",
+  "x{n} MEGA DAMAGE!": "x{n} MÉGA DÉGÂTS!",
+  "Ice!": "Glace!",
+  "Lightning!": "Foudre!",
+  "Arcane!": "Arcane!",
+  "Holy light!": "Lumière sacrée!",
+  "Shadow!": "Ombre!",
+  "Nature!": "Nature!",
+  "Fel fire!": "Feu gangrené!",
 };

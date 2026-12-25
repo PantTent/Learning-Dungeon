@@ -85,6 +85,14 @@ const FX_COLOR: Record<Fx, number> = {
 const BOSS_QUESTIONS = 5;
 const BOSS_NEEDED = 4;
 
+/** How often an ultimate becomes a Mega Cast, and how much harder it hits than a normal ultimate. */
+const MEGA_CHANCE = 1 / 25;
+const MEGA_MULT = 6;
+/** Names of the kinds of magic, for the Mega Cast. */
+const FX_LABEL: Partial<Record<Fx, string>> = {
+  fire: 'Fire!', frost: 'Ice!', lightning: 'Lightning!', arcane: 'Arcane!', holy: 'Holy light!', shadow: 'Shadow!', nature: 'Nature!', fel: 'Fel fire!',
+};
+
 export class BattleScene extends Phaser.Scene {
   private data0!: BattleData;
   private foes: Foe[] = [];
@@ -417,6 +425,63 @@ export class BattleScene extends Phaser.Scene {
 
   /** The next ultimate: a surprise, any of the class's ultimates (picked again after each one). */
   private nextPower?: PowerDef;
+
+  /** 1 in 25 ultimates become a Mega Cast. */
+  private megaRoll = () => Math.random() < MEGA_CHANCE;
+
+  /**
+   * MEGA CAST: every kind of magic at once. A rainbow flash, then fire, ice,
+   * lightning, arcane, holy, shadow, nature and fel burst one after another
+   * over every enemy, for a ridiculous amount of damage.
+   */
+  private megaCast(sk: SkillDef, correct: boolean, done: () => void) {
+    const foes = this.alive();
+    const schools: Fx[] = ['fire', 'frost', 'lightning', 'arcane', 'holy', 'shadow', 'nature', 'fel'];
+    sfx('power');
+    const dim = this.add.rectangle(0, 0, W, H, 0x000000, 0).setOrigin(0).setDepth(140);
+    this.tweens.add({ targets: dim, fillAlpha: 0.7, duration: 250 });
+    // Rainbow banner.
+    const banner = txt(this, W / 2, 110, tr('MEGA CAST!'), 64, '#ffffff').setOrigin(0.5).setDepth(400).setStroke('#120a1c', 10).setScale(0.2);
+    this.tweens.add({ targets: banner, scale: 1, duration: 360, ease: 'Back.Out' });
+    const rainbow = ['#ff5a5a', '#ffb030', '#ffe066', '#7aff6a', '#7fd3ff', '#c08aff'];
+    const tick = this.time.addEvent({ delay: 90, loop: true, callback: () => banner.setColor(rainbow[(tick.getRepeatCount() + Math.floor(this.time.now / 90)) % rainbow.length]) });
+    this.hero.setDepth(150);
+    this.tweens.add({ targets: this.hero, y: this.heroHome.y - 40, duration: 300, yoyo: true, hold: 1600, ease: 'Quad.Out' });
+    // The hero glows every colour.
+    schools.forEach((fx, i) => this.time.delayedCall(i * 60, () => this.hero.setTint(FX_COLOR[fx])));
+    // Each element names itself and bursts over every enemy, one after another.
+    schools.forEach((fx, i) => {
+      this.time.delayedCall(350 + i * 170, () => {
+        const c = FX_COLOR[fx];
+        this.cameras.main.flash(90, (c >> 16) & 255, (c >> 8) & 255, c & 255, false);
+        sfx((fx === 'nature' || fx === 'fel' || fx === 'holy' || fx === 'shadow' || fx === 'arcane' || fx === 'fire' || fx === 'frost' ? fx : 'hit') as Sfx);
+        const label = txt(this, W / 2 + Phaser.Math.Between(-220, 220), 170 + (i % 4) * 26, tr(FX_LABEL[fx] ?? 'Magic!'), 22, `#${c.toString(16).padStart(6, '0')}`).setOrigin(0.5).setDepth(401).setStroke('#120a1c', 6);
+        this.tweens.add({ targets: label, y: label.y - 40, alpha: 0, delay: 300, duration: 500, onComplete: () => label.destroy() });
+        for (const f of foes) {
+          const key = SCHOOL_FX[fx]?.big;
+          if (key) playFx(this, key, f.sprite.x + Phaser.Math.Between(-16, 16), f.sprite.y - 6 + Phaser.Math.Between(-16, 16), { scale: FX_SCALE * (this.isBoss ? 1.2 : 0.8), depth: 165 + i });
+        }
+        this.cameras.main.shake(120, 0.01);
+      });
+    });
+    // Then the giant hit on everyone.
+    this.time.delayedCall(350 + schools.length * 170 + 200, () => {
+      tick.remove();
+      this.hero.clearTint();
+      cameraPunch(this, 1.1, 140);
+      this.cameras.main.shake(500, 0.025);
+      this.cameras.main.flash(200, 255, 255, 255, false);
+      foes.forEach((f, i) =>
+        this.time.delayedCall(i * 120, () => {
+          const r = this.calcDamage(sk, f, correct);
+          this.hit(f, { dmg: r.dmg * MEGA_MULT, crit: true }, correct, schools[i % schools.length], true);
+        }),
+      );
+      this.floatText(W / 2, 200, tr('x{n} MEGA DAMAGE!', { n: MEGA_MULT * 3 }), '#ffe066', 32);
+      this.tweens.add({ targets: [banner, dim], alpha: 0, delay: 900, duration: 500, onComplete: () => { banner.destroy(); dim.destroy(); } });
+      this.time.delayedCall(foes.length * 120 + 400, done);
+    });
+  }
 
   private ultimate(): PowerDef {
     return (this.nextPower ??= randomPower(classOf(current())));
@@ -1073,6 +1138,11 @@ export class BattleScene extends Phaser.Scene {
       const pw = this.ultimate();
       // The next one is a new surprise.
       this.nextPower = undefined;
+      // Once in a while (1 in 25) the ultimate becomes a MEGA CAST.
+      if (this.megaRoll()) {
+        this.megaCast(sk, correct, () => this.time.delayedCall(500, after));
+        return;
+      }
       this.powerAnim(pw, target, () => {
         const r = this.calcDamage(sk, target, correct);
         this.hit(target, r, correct, sk.fx, true);
@@ -1639,6 +1709,10 @@ export class BattleScene extends Phaser.Scene {
       this.mageMove(sk.anim, aim, target, onHit);
       return;
     }
+    if (sk.anim === 'charge' || sk.anim === 'whirlwind' || sk.anim === 'rain' || sk.anim === 'icetrap' || sk.anim === 'explosive' || sk.anim === 'shield' || sk.anim === 'divinestorm' || sk.anim === 'barrage') {
+      this.bonusMove(sk.anim, sk.fx, aim, target, onHit);
+      return;
+    }
     if (sk.melee) {
       this.tweens.add({
         targets: this.hero,
@@ -1955,6 +2029,7 @@ export class BattleScene extends Phaser.Scene {
               duration: 140,
               ease: 'Quad.In',
               onComplete: () => {
+                playFx(this, 'fx_fire_boom', x, y + 10, { depth: 171, scale: FX_SCALE * 1.2 });
                 this.burst(x, y + 30, 0xff5a20, 22);
                 this.burst(x, y, 0xffd24a, 10);
                 this.cameras.main.shake(100, 0.008);
@@ -2439,10 +2514,228 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  // ------------------------------------------------------------ bonus spells
+
+  /** Moves for the bonus spells, built from the hi-res effects. */
+  private bonusMove(kind: 'charge' | 'whirlwind' | 'rain' | 'icetrap' | 'explosive' | 'shield' | 'divinestorm' | 'barrage', fx: Fx, aim: Foe, target: Foe | null, onHit: () => void) {
+    const foes = target ? [target] : this.alive();
+    const t = target ?? aim;
+    const hx = this.hero.x - 34;
+    const hy = this.hero.y - 14;
+    const color = FX_COLOR[fx];
+    switch (kind) {
+      case 'charge': {
+        // Rush in leaving ghost copies behind, then a big shoulder hit.
+        const ghosts = this.time.addEvent({
+          delay: 35,
+          repeat: 6,
+          callback: () => {
+            const g = this.add.image(this.hero.x, this.hero.y, this.hero.texture.key).setScale(this.hero.scaleX, this.hero.scaleY).setFlipX(true).setTint(0x9ad0ff).setAlpha(0.5).setDepth(9);
+            this.tweens.add({ targets: g, alpha: 0, duration: 260, onComplete: () => g.destroy() });
+          },
+        });
+        this.tweens.add({
+          targets: this.hero,
+          x: t.sprite.x + (this.isBoss ? 160 : 100),
+          y: t.sprite.y,
+          duration: 240,
+          ease: 'Quad.In',
+          onComplete: () => {
+            ghosts.remove();
+            this.cameras.main.shake(180, 0.012);
+            playFx(this, 'fx_hit', t.sprite.x + 30, t.sprite.y - 10, { scale: 5, depth: 170, tint: 0xffe066 });
+            onHit();
+            this.goHome(220);
+          },
+        });
+        break;
+      }
+      case 'whirlwind': {
+        // Spin like a top across every enemy, slashing each one.
+        const order = [...foes].sort((a, b) => b.sprite.x - a.sprite.x);
+        const spin = this.tweens.add({ targets: this.hero, angle: 360 * 4, duration: 260 * order.length + 200 });
+        let k = 0;
+        const next = () => {
+          const f = order[k++];
+          if (!f) {
+            spin.stop();
+            this.hero.setAngle(0);
+            onHit();
+            this.goHome(120);
+            return;
+          }
+          this.tweens.add({
+            targets: this.hero,
+            x: f.sprite.x + 70,
+            y: f.sprite.y,
+            duration: 200,
+            ease: 'Sine.InOut',
+            onComplete: () => {
+              playFx(this, 'fx_slash', f.sprite.x, f.sprite.y - 6, { tint: 0xd8ecff, rotation: Phaser.Math.FloatBetween(-0.8, 0.8), depth: 169 });
+              this.tweens.add({ targets: f.sprite, x: f.home.x - 14, duration: 60, yoyo: true });
+              this.time.delayedCall(60, next);
+            },
+          });
+        };
+        next();
+        break;
+      }
+      case 'rain': {
+        // Bolts of the spell's kind fall from the sky onto every enemy.
+        this.castPose(() => {});
+        this.cameras.main.flash(120, (color >> 16) & 255, (color >> 8) & 255, color & 255, false);
+        const per = 3;
+        let landed = 0;
+        foes.forEach((f, i) => {
+          for (let k = 0; k < per; k++) {
+            const x = f.sprite.x + Phaser.Math.Between(-30, 30);
+            const y = f.sprite.y + Phaser.Math.Between(-20, 20);
+            this.time.delayedCall(120 + i * 90 + k * 110, () => {
+              const flew = flyBolt(this, fx, x + 140, -40, x, y, 360, () => {
+                playFx(this, SCHOOL_FX[fx]?.boom ?? 'fx_hit', x, y, { scale: FX_SCALE * 0.7, depth: 168 });
+                if (++landed === foes.length * per) onHit();
+              });
+              if (!flew) {
+                this.burst(x, y, color, 10);
+                if (++landed === foes.length * per) onHit();
+              }
+            });
+          }
+        });
+        break;
+      }
+      case 'icetrap': {
+        // A lobbed shard lands under the enemy and ice snaps shut around it.
+        this.castPose(() => {});
+        const st = { k: 0 };
+        const shard = hasFx(this, 'fx_frost_bolt') ? this.add.sprite(hx, hy, 'fx_frost_bolt').setScale(FX_SCALE).setDepth(165).play('fx_frost_bolt') : this.add.circle(hx, hy, 8, 0xbfe8ff).setDepth(165);
+        const tx = t.sprite.x;
+        const ty = t.sprite.y + 40;
+        this.tweens.add({
+          targets: st,
+          k: 1,
+          duration: 480,
+          ease: 'Sine.InOut',
+          onUpdate: () => {
+            const x = hx + (tx - hx) * st.k;
+            const y = hy + (ty - hy) * st.k - Math.sin(st.k * Math.PI) * 140;
+            shard.setRotation(Phaser.Math.Angle.Between(shard.x, shard.y, x, y));
+            shard.setPosition(x, y);
+          },
+          onComplete: () => {
+            shard.destroy();
+            playFx(this, 'fx_frost_boom', tx, ty - 30, { scale: FX_SCALE * 1.2, depth: 168 });
+            t.sprite.setTint(0x8fd8ff);
+            this.time.delayedCall(900, () => t.sprite.clearTint());
+            onHit();
+          },
+        });
+        break;
+      }
+      case 'explosive': {
+        // A glowing arrow that bursts into a fireball.
+        this.drawBow(220, () =>
+          this.arrow(this.hero, t.sprite, () => {
+            playFx(this, 'fx_fire_boom', t.sprite.x, t.sprite.y - 6, { scale: FX_SCALE * 1.5, depth: 168 });
+            this.cameras.main.shake(160, 0.01);
+            onHit();
+          }),
+        );
+        break;
+      }
+      case 'shield': {
+        // A spinning shield of light flies out, bonks the enemy and flies back.
+        this.castPose(() => {});
+        const sh = hasFx(this, 'fx_holy_bolt') ? this.add.sprite(hx, hy, 'fx_holy_bolt').setScale(FX_SCALE * 1.3).setDepth(166).play('fx_holy_bolt') : this.add.circle(hx, hy, 18, 0xffe066).setDepth(166);
+        this.tweens.add({ targets: sh, angle: 720, duration: 700 });
+        this.tweens.add({
+          targets: sh,
+          x: t.sprite.x,
+          y: t.sprite.y,
+          duration: 300,
+          ease: 'Quad.In',
+          onComplete: () => {
+            this.ring(t.sprite.x, t.sprite.y, 0xffe066, 120, 6);
+            onHit();
+            this.tweens.add({ targets: sh, x: hx, y: hy, duration: 320, ease: 'Quad.Out', onComplete: () => sh.destroy() });
+          },
+        });
+        break;
+      }
+      case 'divinestorm': {
+        // Holy orbs whirl out from the paladin to every enemy.
+        this.castPose(() => {});
+        this.ring(this.hero.x, this.hero.y, 0xffe066, 160, 8);
+        let landed = 0;
+        foes.forEach((f, i) => {
+          for (let k = 0; k < 2; k++) {
+            this.time.delayedCall(i * 80 + k * 140, () => {
+              const flew = flyBolt(this, 'holy', this.hero.x, this.hero.y - 20, f.sprite.x, f.sprite.y, 340, () => {
+                if (++landed === foes.length * 2) onHit();
+              });
+              if (!flew && ++landed === foes.length * 2) onHit();
+            });
+          }
+        });
+        break;
+      }
+      case 'barrage': {
+        // A swarm of curving bolts (ghostly fire, spooky shadows).
+        this.castPose(() => {});
+        const per = target ? 6 : 3;
+        let landed = 0;
+        foes.forEach((f, i) => {
+          for (let k = 0; k < per; k++) {
+            const key = SCHOOL_FX[fx]?.bolt;
+            const b = key && hasFx(this, key) ? this.add.sprite(hx, hy, key).setScale(FX_SCALE * 0.75).setDepth(165).play(key) : this.add.circle(hx, hy, 6, color).setDepth(165);
+            const bend = (k - (per - 1) / 2) * 50;
+            const st = { k: 0 };
+            this.tweens.add({
+              targets: st,
+              k: 1,
+              duration: 460,
+              delay: i * 70 + k * 80,
+              ease: 'Sine.In',
+              onUpdate: () => {
+                const x = hx + (f.sprite.x - hx) * st.k;
+                const y = hy + (f.sprite.y - hy) * st.k + Math.sin(st.k * Math.PI) * bend;
+                b.setRotation(Phaser.Math.Angle.Between(b.x, b.y, x, y));
+                b.setPosition(x, y);
+              },
+              onComplete: () => {
+                b.destroy();
+                this.burst(f.sprite.x, f.sprite.y, color, 6);
+                if (++landed === foes.length * per) onHit();
+              },
+            });
+          }
+        });
+        break;
+      }
+    }
+  }
+
   // ------------------------------------------------------------ demonologist moves
 
   /** Green fel flames licking up from (x, y). */
   private felFlames(x: number, y: number, width: number, n: number, depth: number, delay = 0) {
+    if (hasFx(this, 'fx_fel_bolt')) {
+      // Real animated green flames licking upward.
+      for (let i = 0; i < Math.ceil(n * 0.6); i++) {
+        const f = this.add.sprite(x + Phaser.Math.Between(-width / 2, width / 2), y, 'fx_fel_bolt').setRotation(-Math.PI / 2)
+          .setScale(FX_SCALE * Phaser.Math.FloatBetween(0.8, 1.3)).setDepth(depth).setAlpha(0).play({ key: 'fx_fel_bolt', startFrame: i % 4 });
+        this.tweens.add({
+          targets: f,
+          alpha: { from: 1, to: 0 },
+          y: y - Phaser.Math.Between(50, 120),
+          duration: Phaser.Math.Between(420, 650),
+          delay: delay + i * 30,
+          ease: 'Sine.Out',
+          onComplete: () => f.destroy(),
+        });
+      }
+      return;
+    }
     for (let i = 0; i < n; i++) {
       const f = this.add.image(x + Phaser.Math.Between(-width / 2, width / 2), y, 'glow')
         .setScale(Phaser.Math.FloatBetween(1.6, 2.6), Phaser.Math.FloatBetween(2.6, 4))
@@ -2525,12 +2818,14 @@ export class BattleScene extends Phaser.Scene {
         this.castPose(() => {});
         const cols = [0x5aff4a, 0xb070ff, 0xff7a2a];
         const ball = this.add.container(hx, hy).setDepth(162).setScale(0.3);
-        const orbs = cols.map((c) => this.add.image(0, 0, 'glow').setScale(3.4).setTint(c).setBlendMode('ADD'));
+        const keys = ['fx_fel_bolt', 'fx_shadow_bolt', 'fx_fire_bolt'];
+        const orbs: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[] = cols.map((c, i) =>
+          hasFx(this, keys[i]) ? this.add.sprite(0, 0, keys[i]).setScale(FX_SCALE * 0.9).play(keys[i]) : this.add.image(0, 0, 'glow').setScale(3.4).setTint(c).setBlendMode('ADD'));
         ball.add([...orbs, this.add.circle(0, 0, 12, 0xffffff)]);
         const trail = this.add.particles(0, 0, 'dot', { follow: ball, speed: 60, lifespan: 420, scale: { start: 1.4, end: 0 }, tint: cols, blendMode: 'ADD', frequency: 8 }).setDepth(161);
         this.tweens.add({ targets: ball, scale: 1, duration: 260, ease: 'Back.Out' });
         const spin = { a: 0 };
-        this.tweens.add({ targets: spin, a: Math.PI * 8, duration: 800, onUpdate: () => orbs.forEach((o, i) => o.setPosition(Math.cos(spin.a + i * 2.1) * 14, Math.sin(spin.a + i * 2.1) * 14)) });
+        this.tweens.add({ targets: spin, a: Math.PI * 8, duration: 800, onUpdate: () => orbs.forEach((o, i) => o.setPosition(Math.cos(spin.a + i * 2.1) * 14, Math.sin(spin.a + i * 2.1) * 14).setRotation(spin.a + i * 2.1 + Math.PI / 2)) });
         const path = { k: 0 };
         this.tweens.add({
           targets: path,
@@ -2696,9 +2991,11 @@ export class BattleScene extends Phaser.Scene {
         // A whirlwind of thorns and leaves spins around every enemy.
         this.castPose(() => {});
         foes.forEach((f, i) => {
-          const bits: Phaser.GameObjects.Shape[] = [];
+          const bits: (Phaser.GameObjects.Shape | Phaser.GameObjects.Sprite)[] = [];
           for (let k = 0; k < 12; k++) {
-            const b = k % 3 === 0 ? this.leaf(this.hero.x, this.hero.y) : this.add.triangle(this.hero.x, this.hero.y, 0, 0, 12, 4, 0, 8, 0x3a8a2a).setStrokeStyle(1, 0xb8ff6a);
+            const b = k % 3 === 1 && hasFx(this, 'fx_nature_bolt')
+              ? this.add.sprite(this.hero.x, this.hero.y, 'fx_nature_bolt').setScale(FX_SCALE * 0.7).play({ key: 'fx_nature_bolt', startFrame: k % 4 })
+              : k % 3 === 0 ? this.leaf(this.hero.x, this.hero.y) : this.add.triangle(this.hero.x, this.hero.y, 0, 0, 12, 4, 0, 8, 0x3a8a2a).setStrokeStyle(1, 0xb8ff6a);
             bits.push(b.setDepth(166));
           }
           const st = { a: 0, k: 0 };
@@ -2752,13 +3049,15 @@ export class BattleScene extends Phaser.Scene {
           for (let k = 0; k < per; k++) {
             const x = f.sprite.x + Phaser.Math.Between(-30, 30);
             const y = f.sprite.y + Phaser.Math.Between(-20, 20);
-            const star = this.add.star(x + 180, -40, 5, 9, 20, k % 2 ? 0xffe066 : 0xffffff).setStrokeStyle(2, 0xd0a0ff).setDepth(168);
+            const star: Phaser.GameObjects.Star | Phaser.GameObjects.Sprite = hasFx(this, 'fx_arcane_bolt')
+              ? this.add.sprite(x + 180, -40, 'fx_arcane_bolt').setScale(FX_SCALE * 0.9).setRotation(Phaser.Math.Angle.Between(x + 180, -40, x, y)).setDepth(168).play('fx_arcane_bolt')
+              : this.add.star(x + 180, -40, 5, 9, 20, k % 2 ? 0xffe066 : 0xffffff).setStrokeStyle(2, 0xd0a0ff).setDepth(168);
             const trail = this.add.particles(0, 0, 'dot', { follow: star, speed: 20, lifespan: 380, scale: { start: 1.3, end: 0 }, tint: [0xd0a0ff, 0xffe066], blendMode: 'ADD', frequency: 10 }).setDepth(167);
             this.tweens.add({
               targets: star,
               x,
               y,
-              angle: 360,
+              angle: star instanceof Phaser.GameObjects.Sprite ? star.angle : 360,
               duration: 380,
               delay: 150 + i * 110 + k * 90,
               ease: 'Quad.In',
@@ -2982,6 +3281,7 @@ export class BattleScene extends Phaser.Scene {
           this.add.triangle(-72, 0, 0, 12, 34, 0, 34, 24, 0xd0a0ff).setStrokeStyle(2, 0xffffff),
           this.add.triangle(76, 0, 0, 0, 20, 10, 0, 20, 0x6a2aaa),
         ]);
+        if (hasFx(this, 'fx_shadow_bolt')) lance.add(this.add.sprite(-40, 0, 'fx_shadow_bolt').setScale(FX_SCALE * 1.6).setRotation(Math.PI).play('fx_shadow_bolt'));
         this.castPose(() => {});
         this.tweens.add({ targets: lance, scale: 1.2, alpha: 1, duration: 360, ease: 'Back.Out' });
         for (let i = 0; i < 18; i++) {

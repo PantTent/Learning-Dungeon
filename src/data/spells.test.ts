@@ -3,15 +3,22 @@ import { MAX_CHOSEN, activePower, classPowers, randomPower, bestRank, chosenSpel
 
 describe('spellbooks', () => {
   for (const c of CLASSES) {
-    it(`${c.name}: 10 spells, one every 2 levels, free basic attack`, () => {
-      expect(c.skills.length).toBe(10);
+    it(`${c.name}: a spell every 2 levels plus bonus spells, free basic attack`, () => {
+      const core = c.skills.filter((s) => s.unlock % 2 === 1);
+      const bonus = c.skills.filter((s) => s.unlock % 2 === 0);
+      expect(core.length).toBe(10);
+      core.forEach((s, i) => expect(s.unlock).toBe(i === 0 ? 1 : 1 + i * 2));
+      expect(bonus.length).toBeGreaterThanOrEqual(1);
+      expect(bonus.length).toBeLessThanOrEqual(2);
       expect(c.skills[0].unlock).toBe(1);
       expect(c.skills[0].mp).toBe(0);
       c.skills.forEach((s, i) => {
-        expect(s.unlock).toBe(i === 0 ? 1 : 1 + i * 2);
         if (i > 0) expect(s.mp).toBeGreaterThan(0);
+        if (i > 0) expect(s.unlock).toBeGreaterThanOrEqual(c.skills[i - 1].unlock);
       });
-      expect(new Set(c.skills.map((s) => s.id)).size).toBe(10);
+      // The spellbook shows at most 9 spells to pick from.
+      expect(families(c.skills).length).toBeLessThanOrEqual(9);
+      expect(new Set(c.skills.map((s) => s.id)).size).toBe(c.skills.length);
       // At level 7 a hero already has 3 spells to choose from (plus the basic attack).
       expect(c.skills.filter((s) => s.unlock <= 7).length - 1).toBeGreaterThanOrEqual(3);
     });

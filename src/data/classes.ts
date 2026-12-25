@@ -42,7 +42,9 @@ export interface SkillDef {
     // druid
     | 'rejuv' | 'entangle' | 'thornstorm' | 'moonfire' | 'starsurge'
     // demonologist
-    | 'imp' | 'hellfire' | 'drainsoul' | 'chaos' | 'shadowfury';
+    | 'imp' | 'hellfire' | 'drainsoul' | 'chaos' | 'shadowfury'
+    // bonus spells (any class)
+    | 'charge' | 'whirlwind' | 'rain' | 'icetrap' | 'explosive' | 'shield' | 'divinestorm' | 'barrage';
 }
 
 export type PowerStyle = 'whirlwind' | 'meteor' | 'arrowstorm' | 'hammer' | 'bones' | 'vines' | 'infernal' | 'ice' | 'nova' | 'thunder' | 'wild' | 'tomb' | 'starfall' | 'rift';
