@@ -183,15 +183,24 @@ export class DungeonScene extends Phaser.Scene {
   private drawDarkness(time: number) {
     if (!this.dark || !this.brush) return;
     const view = this.cameras.main.worldView;
-    this.dark.clear();
-    this.dark.fill(0x030206, 0.84);
+    const dark = this.dark;
+    dark.clear();
+    dark.fill(0x030206, 0.84);
+    // All the light holes are cut in ONE batched erase pass. Cutting them one
+    // by one costs a full redraw each, which made lava floors (hundreds of
+    // glowing tiles) very slow.
+    const erasing = dark as unknown as { _eraseMode: boolean };
+    erasing._eraseMode = true;
+    dark.beginDraw();
     const cut = (x: number, y: number, r: number) => {
       if (x + r < view.x || x - r > view.right || y + r < view.y || y - r > view.bottom) return;
       this.brush!.setScale((r * 2) / 256);
-      this.dark!.erase(this.brush!, x - view.x, y - view.y);
+      dark.batchDraw(this.brush!, x - view.x, y - view.y);
     };
     for (const l of this.glowSpots) cut(l.x, l.y, l.r * (1 + Math.sin(time / 90 + l.flicker) * 0.04 + Math.sin(time / 37 + l.flicker * 3) * 0.03));
     cut(this.player.x, this.player.y, 250);
+    dark.endDraw(true);
+    erasing._eraseMode = false;
   }
 
   private place(): Place {
