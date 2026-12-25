@@ -45,7 +45,7 @@ export const TOPIC_GROUPS: TopicGroup[] = [
   { id: 'numbers', subject: 'math', label: 'Place Value & Number Sense', topics: ['place-value', 'rounding', 'compare', 'factors', 'patterns', 'order-ops', 'e-count', 'e-compare', 'e-place', 'e-skip'] },
   { id: 'fractions', subject: 'math', label: 'Fractions', topics: ['fractions-equiv', 'fractions-compare', 'fractions-add', 'fractions-unlike', 'fractions-mult', 'e-fractions'] },
   { id: 'decimals', subject: 'math', label: 'Decimals', topics: ['decimals', 'decimal-ops'] },
-  { id: 'measure', subject: 'math', label: 'Measurement & Shapes', topics: ['measurement', 'area-perimeter', 'volume', 'angles', 'e-measure', 'e-time', 'e-shapes'] },
+  { id: 'measure', subject: 'math', label: 'Measurement & Shapes', topics: ['measurement', 'area-perimeter', 'volume', 'angles', 'e-measure', 'e-time', 'e-shapes', 'e-money'] },
   { id: 'word', subject: 'math', label: 'Word Problems', topics: ['word-problems', 'e-word'] },
   { id: 'vocab', subject: 'reading', label: 'Vocabulary', topics: ['synonyms', 'antonyms', 'vocabulary'] },
   { id: 'word-parts', subject: 'reading', label: 'Word Parts & Roots', topics: ['prefixes-suffixes', 'roots'] },
@@ -173,9 +173,9 @@ export function gradeBand(grade: Grade, lang: Lang = getLang()): [Difficulty, Di
 export function mathTopicsForGrade(grade: Grade, lang: Lang = getLang()): string[] {
   const g = fitGrade(grade, lang);
   if (lang === 'fr' || schoolProgram() === 'ca') {
-    // Australia counts its own coins, so the (Canadian) money questions are left out there.
+    // Australia: money (with Australian coins) from Year 2.
     const list = MATH_BY_GRADE_CA[g]!;
-    return getCountry() === 'au' ? list.filter((t) => t !== 'e-money') : list;
+    return getCountry() === 'au' && g === 2 ? [...list, 'e-money'] : list;
   }
   return MATH_BY_GRADE[g]!;
 }

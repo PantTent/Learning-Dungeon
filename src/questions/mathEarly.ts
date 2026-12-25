@@ -7,7 +7,7 @@
 // recompute the answer from it.
 import type { Difficulty, Question, ShapeId } from './types';
 import { chance, pick, ri, shuffle } from '../util/rng';
-import { L, fmtNum, getUnits, schoolProgram } from '../i18n';
+import { L, fmtNum, getCountry, getUnits, schoolProgram } from '../i18n';
 
 export const EARLY_TOPICS: Record<string, { en: string; fr: string }> = {
   'e-count': { en: 'Counting (before, after, between)', fr: 'Compter (avant, après, entre)' },
@@ -63,6 +63,123 @@ function choice(key: string, prompt: string, answer: string, wrong: string[], ex
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+// ---------------------------------------------------------------- Australian money
+// Coins: 5c, 10c, 20c, 50c, $1 and $2 (the gold coins); notes from $5. There are
+// no 1c or 2c coins, so prices end in 0 or 5.
+const auc = (n: number) => (n < 100 ? `${n}c` : `$${n / 100}`);
+/** "one" reads better than "1" right before a coin like "50c". */
+const howMany = (n: number) => (n === 1 ? 'one' : String(n));
+
+function moneyAU(d: Difficulty): EarlyQ {
+  if (d === 2) {
+    if (chance(0.6)) {
+      // Count a handful of silver coins (at most $1).
+      let c50 = 0;
+      let c20 = 0;
+      let c10 = 0;
+      let c5 = 0;
+      for (let tries = 0; tries < 60; tries++) {
+        c50 = ri(0, 1);
+        c20 = ri(0, 3);
+        c10 = ri(0, 4);
+        c5 = ri(0, 3);
+        const kinds = [c50, c20, c10, c5].filter((x) => x > 0).length;
+        if (kinds >= 2 && 50 * c50 + 20 * c20 + 10 * c10 + 5 * c5 <= 100) break;
+        c50 = 1;
+        c20 = 1;
+        c10 = 1;
+        c5 = 0;
+      }
+      const total = 50 * c50 + 20 * c20 + 10 * c10 + 5 * c5;
+      const parts: string[] = [];
+      if (c50) parts.push(`${howMany(c50)} ${plural(c50, '50c coin', '50c coins')}`);
+      if (c20) parts.push(`${howMany(c20)} ${plural(c20, '20c coin', '20c coins')}`);
+      if (c10) parts.push(`${howMany(c10)} ${plural(c10, '10c coin', '10c coins')}`);
+      if (c5) parts.push(`${howMany(c5)} ${plural(c5, '5c coin', '5c coins')}`);
+      const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+      const adds = [...Array(c50).fill(50), ...Array(c20).fill(20), ...Array(c10).fill(10), ...Array(c5).fill(5)].join(' + ');
+      return num(
+        `au:c:${c50},${c20},${c10},${c5}`,
+        `You have ${list}. How many cents do you have?`,
+        total,
+        `${adds} = ${total}. You have ${total}c.`,
+        'Start with the biggest coins and count on: by 50s, then 20s, then 10s, then 5s.',
+        'Start with the biggest coins and count on, one coin at a time.',
+      );
+    }
+    const [from, to] = pick([
+      [50, 100],
+      [20, 100],
+      [10, 100],
+      [5, 50],
+      [10, 50],
+      [5, 20],
+      [100, 200],
+      [200, 1000],
+    ] as const);
+    const k = to / from;
+    const dollarsOnly = from >= 100;
+    return num(
+      `au:mk:${from},${to}`,
+      to >= 500 ? `How many $${from / 100} coins make a $${to / 100} note?` : `How many ${auc(from)} coins make ${auc(to)}?`,
+      k,
+      `${k} × ${auc(from)} = ${auc(to)}.`,
+      `Count by ${dollarsOnly ? from / 100 : from}s until you reach ${dollarsOnly ? to / 100 : to}${to >= 100 && !dollarsOnly ? ' (one dollar is 100 cents)' : ''}. Count how many jumps you made.`,
+      'Count by the coin value until you reach the total. Count how many jumps you made.',
+    );
+  }
+  const t = ri(0, 3);
+  if (t === 0) {
+    // Change from a $1 or $2 coin, to the nearest 5 cents.
+    const pay = pick([100, 200]);
+    const p = 5 * ri(2, pay / 5 - 1);
+    const item = pick(['A pack of stickers', 'An ice block', 'A pencil', 'A banana', 'A bread roll']);
+    return num(
+      `au:ch:${pay},${p}`,
+      `${item} costs ${auc(p)}. You pay with a ${auc(pay)} coin. How many cents of change do you get?`,
+      pay - p,
+      `${auc(pay)} = ${pay}c. ${pay} ${MINUS} ${p} = ${pay - p}. You get ${pay - p}c back.`,
+      `${pay === 100 ? 'One dollar is 100 cents' : 'Two dollars is 200 cents'}. Count up from the price, or subtract the price.`,
+      'Turn the dollars into cents. Count up from the price, or subtract the price.',
+    );
+  }
+  if (t === 1) {
+    // Change from a note, in whole dollars.
+    const note = pick([5, 10, 20]);
+    const p = ri(1, note - 1);
+    const item = pick(['A book', 'A toy', 'A ball', 'A hat', 'A kite']);
+    return num(
+      `au:chn:${note},${p}`,
+      `${item} costs $${p}. You pay with a $${note} note. How many dollars of change do you get?`,
+      note - p,
+      `${note} ${MINUS} ${p} = ${note - p}. You get $${note - p} back.`,
+      'Change is what you paid minus the price. Count up from the price to the note.',
+    );
+  }
+  if (t === 2) {
+    // The gold coins.
+    const two = ri(1, 5);
+    const one = ri(1, 4);
+    return num(
+      `au:gold:${two},${one}`,
+      `You have ${howMany(two)} ${plural(two, '$2 coin', '$2 coins')} and ${howMany(one)} ${plural(one, '$1 coin', '$1 coins')}. How many dollars do you have?`,
+      2 * two + one,
+      `$2 coins: ${two} × 2 = ${2 * two}. Plus the $1 coins: ${2 * two} + ${one} = $${2 * two + one}.`,
+      'Count the $2 coins by twos first. Then count on one for each $1 coin.',
+    );
+  }
+  // Two prices in cents, still under $1.
+  const a = 5 * ri(2, 9);
+  const b = 5 * ri(2, 19 - a / 5);
+  return num(
+    `au:add:${a},${b}`,
+    `A lolly costs ${a}c and a sticker costs ${b}c. How many cents is that in all?`,
+    a + b,
+    `${a} + ${b} = ${a + b}. It costs ${a + b}c in all.`,
+    'In all means put the prices together. Add the two prices.',
+  );
+}
 
 // ---------------------------------------------------------------- people
 interface Person { en: string; fr: string; girl: boolean }
@@ -705,6 +822,7 @@ export const EARLY_GENERATORS: Record<string, { levels: Difficulty[]; gen: Gen }
   'e-money': {
     levels: [2, 3],
     gen: (d) => {
+      if (getCountry() === 'au') return moneyAU(d);
       const t = d === 2 ? ri(0, 2) : ri(0, 4);
       if (d === 2 && t < 2) {
         // Count a handful of coins (at most 100 cents).

@@ -250,8 +250,8 @@ export function ladderFor(groupId: string, lang: Lang): Step[] {
     const math = lang === 'fr' ? CA_MATH_FR : ca ? CA_MATH : EN_MATH;
     const upper = lang === 'fr' ? CA_UPPER_FR[groupId] ?? [] : [];
     steps = SPELLING[groupId] ?? [...(math[groupId] ?? generic(groupId, lang)), ...upper];
-    // Australia: no (Canadian) money questions.
-    if (au) steps = steps.map((s) => ({ ...s, topics: s.topics.filter((t) => t !== 'e-money') })).filter((s) => s.topics.length);
+    // Australia: counting coins in Year 2, giving change in Year 3 (Australian coins).
+    if (au && groupId === 'measure') steps = steps.map((s) => ((s.g === 2 || s.g === 3) && s.d >= 2 ? { ...s, topics: [...s.topics, 'e-money'] } : s));
     cache.set(key, steps);
   }
   return steps;

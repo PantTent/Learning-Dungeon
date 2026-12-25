@@ -127,15 +127,16 @@ describe('United Kingdom and Australia', () => {
     expect(tr('Grade {g} level', { g: gradeLabel(4) })).toBe('Grade 4 level');
   });
 
-  it('the UK follows the US program, Australia the Canadian one without its coins', () => {
+  it('the UK follows the US program, Australia the Canadian one with its own money', () => {
     setLang('en');
     setCountry('us');
     const us = mathTopicsForGrade(4, 'en');
     setCountry('uk');
     expect(mathTopicsForGrade(4, 'en')).toEqual(us);
     setCountry('au');
-    for (const g of [1, 2, 3, 4, 5] as Grade[]) expect(mathTopicsForGrade(g, 'en')).not.toContain('e-money');
-    for (const id of ['multiply', 'measure', 'word', 'add-sub']) expect(ladderFor(id, 'en').flatMap((s) => s.topics)).not.toContain('e-money');
+    // Australian money questions in Year 2 and 3 (none in Year 1).
+    expect(mathTopicsForGrade(1, 'en')).not.toContain('e-money');
+    for (const g of [2, 3] as Grade[]) expect(mathTopicsForGrade(g, 'en')).toContain('e-money');
   });
 
   it('their questions use British spelling, and UK money is in pounds', () => {

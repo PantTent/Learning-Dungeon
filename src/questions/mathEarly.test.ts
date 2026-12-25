@@ -1,5 +1,6 @@
 import { EARLY_GENERATORS, EARLY_TOPICS, earlyTopicsFor, makeEarlyQuestion, mentionsNumber } from './mathEarly';
-import { setLang, type Lang } from '../i18n';
+import { setCountry, setLang, type Lang } from '../i18n';
+import { ladderFor } from './ladders';
 import type { Difficulty, Question } from './types';
 
 const N = 200;
@@ -43,6 +44,16 @@ function expected(topic: string, key: string, lang: Lang): string {
       for (const w of n.slice(1)) expect(w % 2 === 0, key).toBe(kind === 'wo');
       return String(n[0]);
     case 'e-money':
+      if (kind === 'au') {
+        // Australian coins: au:<form>:<numbers>
+        const form = key.split(':')[1];
+        if (form === 'c') return String(50 * n[0] + 20 * n[1] + 10 * n[2] + 5 * n[3]);
+        if (form === 'mk') return String(n[1] / n[0]);
+        if (form === 'ch' || form === 'chn') return String(n[0] - n[1]);
+        if (form === 'gold') return String(2 * n[0] + n[1]);
+        if (form === 'add') return String(n[0] + n[1]);
+        throw new Error(key);
+      }
       if (kind === 'c') return String(25 * n[0] + 10 * n[1] + 5 * n[2]);
       if (kind === 'mk') return String(n[1] / n[0]);
       if (kind === 'ch1') return String(100 - n[1]);
@@ -239,5 +250,41 @@ describe('early math generators (1re-3e annee)', () => {
       const q = makeEarlyQuestion('e-money', 3);
       expect(q.prompt, q.prompt).not.toMatch(/\d[ \u00a0]\$|\d[ \u00a0]¢/);
     }
+  });
+});
+
+describe('Australian money', () => {
+  afterAll(() => {
+    setCountry('us');
+    setLang('en');
+  });
+
+  it('uses Australian coins and notes, with right answers', () => {
+    setLang('en');
+    setCountry('au');
+    const seen = new Set<string>();
+    for (const d of [2, 3] as Difficulty[]) {
+      for (let i = 0; i < 600; i++) {
+        const q = makeEarlyQuestion('e-money', d);
+        const all = [q.prompt, q.explanation, q.teach ?? ''].join(' ');
+        checkQuestion(q, 'e-money', 'en');
+        expect(q.id, q.prompt).toMatch(/^m:e-money:au:/);
+        seen.add(q.id.split(':')[3]);
+        // No US or Canadian coins, no cents sign, and prices in steps of 5 cents.
+        expect(all, all).not.toMatch(/quarter|dime|nickel|penny|loonie|toonie|¢/i);
+        for (const c of all.match(/\d+c\b/g) ?? []) expect(parseInt(c) % 5, all).toBe(0);
+        expect(Number(q.answer)).toBeGreaterThan(0);
+      }
+    }
+    expect([...seen].sort()).toEqual(['add', 'c', 'ch', 'chn', 'gold', 'mk']);
+  });
+
+  it('comes up in Year 2 and Year 3 in Australia only', () => {
+    setLang('en');
+    setCountry('au');
+    const steps = ladderFor('measure', 'en').filter((st) => st.topics.includes('e-money'));
+    expect(steps.map((st) => st.g)).toEqual([2, 3]);
+    setCountry('us');
+    expect(ladderFor('measure', 'en').flatMap((st) => st.topics)).not.toContain('e-money');
   });
 });
