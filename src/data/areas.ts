@@ -23,7 +23,7 @@ export interface Theme {
   /** Volcano: lava glow and rising embers. */
   lava?: boolean;
   /** Uses the hi-res upgraded art (see battle/caveArt.ts). */
-  hd?: 'caverns';
+  hd?: 'caverns' | 'forest' | 'volcano';
   /** What the boss door looks like when it is still locked. */
   gateText?: string;
 }
@@ -106,6 +106,7 @@ export const AREAS: AreaDef[] = [
       spring: 'tile_spring',
       deco: ['deco_bush', 'deco_mushrooms', 'deco_log', 'deco_flowers'],
       outdoor: true,
+      hd: 'forest',
       bg: 0x1c3a1c,
       music: 'forest',
     },
@@ -150,6 +151,7 @@ export const AREAS: AreaDef[] = [
       torch: 'tile_brazier',
       torchGlow: 0xff5a1a,
       lava: true,
+      hd: 'volcano',
       gateText: 'A huge black gate, hot to the touch. Something big is breathing behind it...',
     },
     floors: [

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { drawCaveBattle, hasCaveArt } from '../battle/caveArt';
+import { drawHdBattle, hasHdArt } from '../battle/hdArt';
 import { cameraPunch, flyBolt, FX_SCALE, hasFx, hitStop, playFx, resetTimeScale, SCHOOL_FX } from '../battle/fx';
 import { CLASSES, type ClassDef, type Fx, type PowerDef, type SkillDef } from '../data/classes';
 import { makeEnemy, RARE_TIERS, xpFor, type EnemyInstance, type RareTier } from '../data/enemies';
@@ -198,9 +198,9 @@ export class BattleScene extends Phaser.Scene {
 
   private drawBackground() {
     const th = this.area().theme;
+    if (hasHdArt(this, th.hd)) return drawHdBattle(this, th.hd, W);
     if (th.outdoor) return this.drawForestBackground();
     if (th.lava) return this.drawVolcanoBackground();
-    if (th.hd === 'caverns' && hasCaveArt(this)) return drawCaveBattle(this, W, H);
     this.cameras.main.setBackgroundColor(0x120e1c);
     const g = this.add.graphics().setDepth(0);
     // Back wall

@@ -5,87 +5,10 @@ so they are twice as detailed as the 8-bit tiles while heroes and monsters
 stay 8-bit. Big sheets are seamless (they wrap), and each map tile shows the
 part of the sheet under it, so flagstones and rock flow across tiles.
 
-Writes src/art/bg/*.png and src/art/bg/sheets.ts.
+Writes src/art/bg/cave_*.png and src/art/bg/caverns.ts.
 Run: python3 tools/art/gen_caverns.py   (needs numpy + Pillow)
 """
-import math, os, random
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
-
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'art', 'bg')
-os.makedirs(OUT, exist_ok=True)
-T = 24          # art px per map tile
-P = 8 * T       # sheet size (8x8 tiles), everything wraps at P
-
-
-# ---------------------------------------------------------------- noise (optionally periodic)
-
-def hash2(ix, iy, seed=0):
-    h = (ix * 374761393 + iy * 668265263 + seed * 2147483647) & 0xffffffff
-    h = ((h ^ (h >> 13)) * 1274126177) & 0xffffffff
-    return ((h ^ (h >> 16)) & 0xffffff) / float(0xffffff)
-
-
-def vnoise(X, Y, scale, seed=0, period=None):
-    x = X / scale; y = Y / scale
-    ix = np.floor(x).astype(np.int64); iy = np.floor(y).astype(np.int64)
-    fx = x - ix; fy = y - iy
-    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy)
-    n = None if period is None else max(1, round(period / scale))
-    w = (lambda v: v % n) if n else (lambda v: v)
-    a = hash2(w(ix), w(iy), seed); b = hash2(w(ix + 1), w(iy), seed)
-    c = hash2(w(ix), w(iy + 1), seed); d = hash2(w(ix + 1), w(iy + 1), seed)
-    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
-
-
-def fbm(X, Y, scale, octaves=4, seed=0, period=None):
-    t = 0; amp = 1; tot = 0
-    for o in range(octaves):
-        t = t + vnoise(X, Y, scale / (2 ** o), seed + o * 17, period) * amp
-        tot += amp; amp *= 0.5
-    return t / tot
-
-
-def voronoi(X, Y, cell, seed=0, jitter=0.9, period=None):
-    cx = np.floor(X / cell).astype(np.int64); cy = np.floor(Y / cell).astype(np.int64)
-    n = None if period is None else round(period / cell)
-    d1 = np.full(X.shape, 1e9); d2 = np.full(X.shape, 1e9); idv = np.zeros(X.shape, np.int64)
-    sxv = np.zeros(X.shape); syv = np.zeros(X.shape)
-    for oy in (-1, 0, 1):
-        for ox in (-1, 0, 1):
-            gx = cx + ox; gy = cy + oy
-            hx_, hy_ = (gx % n, gy % n) if n else (gx, gy)
-            px = (gx + 0.5 + (hash2(hx_, hy_, seed) - 0.5) * jitter) * cell
-            py = (gy + 0.5 + (hash2(hx_, hy_, seed + 5) - 0.5) * jitter) * cell
-            d = np.hypot(X - px, Y - py)
-            closer = d < d1
-            d2 = np.where(closer, d1, np.minimum(d2, d))
-            idv = np.where(closer, hx_ * 100003 + hy_, idv)
-            sxv = np.where(closer, px, sxv); syv = np.where(closer, py, syv)
-            d1 = np.where(closer, d, d1)
-    return d1, d2, idv, sxv, syv
-
-
-def idrand(idv, seed):
-    return hash2(idv, idv * 7 + 3, seed)
-
-
-def emboss(h):
-    """Light from the top-left, wrapping."""
-    return h - np.roll(np.roll(h, 1, 0), 1, 1)
-
-
-def quant(a, step=4):
-    return np.round(a / step) * step
-
-
-def rgb(a):
-    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGB')
-
-
-def save(img, name):
-    img.save(os.path.join(OUT, name), optimize=True)
-
+from hd_lib import *
 
 I, J = np.meshgrid(np.arange(P).astype(float), np.arange(P).astype(float))
 
@@ -256,25 +179,9 @@ for k, im in enumerate([mushrooms((90, 240, 220), (200, 255, 250), 1), mushrooms
 props.save(os.path.join(OUT, 'cave_props.png'), optimize=True)
 
 # ---------------------------------------------------------------- battle backdrop (480x270, shown at 2x)
-AW, AH = 480, 270
 BI, BJ = np.meshgrid(np.arange(AW).astype(float), np.arange(AH).astype(float))
 HZ = 127
 xs = np.arange(AW).astype(float)
-
-
-def falloff(X, Y, x, y, r):
-    d = np.hypot(X - x, Y - y) / r
-    return np.clip(1 - d * d, 0, 1) ** 2
-
-
-def ridge(x, base, amp, scale, seed, spikes=0, sw=(6, 16), sh=(10, 40), up=True):
-    y = base + (fbm(x, np.zeros_like(x) + seed * 13, scale, 3, seed) - 0.5) * amp * 2
-    r = random.Random(seed)
-    for k in range(spikes):
-        cx = r.uniform(-20, AW + 20); w = r.uniform(*sw); hh = r.uniform(*sh)
-        t = np.clip(1 - np.abs(x - cx) / w, 0, 1)
-        y = y - t ** 1.4 * hh if up else y + t ** 1.4 * hh
-    return y
 
 
 t = BJ / HZ
@@ -403,26 +310,8 @@ va = np.clip((v - 0.62) * 1.1, 0, 0.62) * 255
 vimg = np.zeros((AH, AW, 4)); vimg[..., :3] = np.array([4, 2, 10]); vimg[..., 3] = va
 Image.fromarray(vimg.astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'cave_vignette.png'), optimize=True)
 
-# ---------------------------------------------------------------- sheets.ts
-sheets = [
-    ('cave_floor', 'cave_floor.png', T), ('cave_top', 'cave_top.png', T), ('cave_face', 'cave_face.png', T),
-    ('cave_edges', 'cave_edges.png', T), ('cave_props', 'cave_props.png', T),
-]
-images = [('cave_battle', 'cave_battle.png'), ('cave_shafts', 'cave_shafts.png'), ('cave_fog', 'cave_fog.png'), ('cave_vignette', 'cave_vignette.png')]
-camel = lambda n: n.split('.')[0].replace('cave_', 'cave_').title().replace('_', '')
-lines = ['// Generated by tools/art/gen_caverns.py - hi-res Mossfang Caverns art.']
-for key, f, _ in sheets:
-    lines.append(f"import {camel(f)} from './{f}';")
-for key, f in images:
-    lines.append(f"import {camel(f)} from './{f}';")
-lines += ['', '/** Sheets of square frames (24 px, shown at 2x = one map tile). */',
-          'export const BG_SHEETS: { key: string; url: string; size: number }[] = [']
-for key, f, s in sheets:
-    lines.append(f"  {{ key: '{key}', url: {camel(f)}, size: {s} }},")
-lines += ['];', '', '/** Single images. */', 'export const BG_IMAGES: { key: string; url: string }[] = [']
-for key, f in images:
-    lines.append(f"  {{ key: '{key}', url: {camel(f)} }},")
-lines += ['];', '']
-open(os.path.join(OUT, 'sheets.ts'), 'w').write('\n'.join(lines))
-total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith('.png'))
-print('wrote caverns art,', total // 1024, 'KB')
+# ---------------------------------------------------------------- manifest
+write_manifest('caverns',
+               [('cave_floor', T), ('cave_top', T), ('cave_face', T), ('cave_edges', T), ('cave_props', T)],
+               [('cave_battle', 0), ('cave_shafts', 0), ('cave_fog', 0), ('cave_vignette', 0)])
+print('wrote caverns art')
